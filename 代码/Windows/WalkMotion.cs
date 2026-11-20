@@ -111,8 +111,8 @@ internal sealed class WalkMotion : IDisposable
         float t=(y-84f)/(wristEnd-84f);
         float anchor=(float)Math.Sin(Math.Min(1,t)*Math.PI/2);
         float fade=Math.Min(1,(wristEnd-y)/5f);
-        float center=sideView ? original.Width*.53f : x<original.Width/2f ? original.Width*.22f : original.Width*.78f;
-        float radius=original.Width*(sideView ? .24f : .18f);
+        float center=sideView ? original.Width*.49f : x<original.Width/2f ? original.Width*.22f : original.Width*.78f;
+        float radius=original.Width*(sideView ? .16f : .18f);
         float d=Math.Abs(x-center)/radius;
         float weight=d>=1 ? 0 : (1-d*d)*(1-d*d);
         float direction=sideView || x<original.Width/2f ? -1 : 1;
@@ -127,6 +127,13 @@ internal sealed class WalkMotion : IDisposable
                 float span=1+ArmOffset(x+1,y,sign)-ArmOffset(x,y,sign);
                 if(span<=.1f || span>=1.9f) return false;
             }
+        return true;
+    }
+    internal bool ArmLeavesTorsoStill()
+    {
+        if(!sideView) return true;
+        for(int y=88;y<wristEnd;y++) for(int x=(int)Math.Ceiling(original.Width*.70);x<original.Width;x++)
+            if(Math.Abs(ArmOffset(x,y,1))>.001f) return false;
         return true;
     }
 
@@ -153,6 +160,15 @@ internal sealed class WalkMotion : IDisposable
             if(jacketBody!=null) { warped.Dispose(); warped=jacketBody.Clone(new Rectangle(0,0,jacketBody.Width,jacketBody.Height),System.Drawing.Imaging.PixelFormat.Format32bppArgb); }
             var upper=warped.Clone(new Rectangle(0,0,warped.Width,warped.Height),System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             if(profile.Kind!="gown") for(int y=profile.Root;y<upper.Height;y++) for(int x=0;x<upper.Width;x++) upper.SetPixel(x,y,Color.Transparent);
+            // A low sleeve/hand must never be animated again as part of a leg.
+            // Transfer the whole attachment area to the stable upper-body layer.
+            if(sideView && profile.Kind!="gown")
+                for(int y=profile.Root;y<Math.Min(wristEnd+1,upper.Height);y++)
+                    for(int x=0;x<(int)Math.Ceiling(upper.Width*.66f);x++)
+                    {
+                        upper.SetPixel(x,y,warped.GetPixel(x,y));
+                        warped.SetPixel(x,y,Color.Transparent);
+                    }
             cached=Tuple.Create(warped,upper);armPoses.Add(key,cached);
         }
         image=cached.Item1;body=cached.Item2;

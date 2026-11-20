@@ -43,13 +43,16 @@ internal static class MotionReview
                 var profile = WalkMotion.Profiles[Path.GetFileName(files[i]).Substring(0,2)];
                 if(!motion.ArmWarpIsContinuous()) throw new Exception("Arm deformation folds or disconnects: "+files[i]);
                 if(!motion.UnderArmBackingSolid()) throw new Exception("Transparent hole in the torso behind the moving arm: "+files[i]);
-                for (int pose = 0; pose < 17; pose++)
+                if(!motion.ArmLeavesTorsoStill()) throw new Exception("Arm swing drags the torso: "+files[i]);
+                for (int pose = 0; pose < 45; pose++)
                 using (var frame = new Bitmap(image.Width, image.Height))
                 using (var fg = Graphics.FromImage(frame))
                 {
                     fg.InterpolationMode = InterpolationMode.NearestNeighbor;
                     fg.PixelOffsetMode = PixelOffsetMode.Half;
-                    motion.Draw(fg, (float)((pose - 1) * Math.PI / 8), pose == 0 ? 0 : 1);
+                    float phase=pose<=32 ? (float)((pose-1)*Math.PI/16) : (float)((pose-33)%4*Math.PI/2);
+                    float amount=pose==0 ? 0 : pose<=32 ? 1 : (1+(pose-33)/4)*.25f;
+                    motion.Draw(fg, phase, amount);
                     for (int y = 0; y < image.Height; y++)
                     for (int x = 0; x < image.Width; x++)
                     {
@@ -75,8 +78,8 @@ internal static class MotionReview
                             baseline.GetPixel(center-1,y).A>240 && baseline.GetPixel(center,y).A>240 && baseline.GetPixel(center+1,y).A>240 && c.A<32)
                             throw new Exception("Opened a transparent garment seam: " + files[i] + " y=" + y);
                     }
-                    if(pose==0 || (pose-1)%4==0)
-                        g.DrawImageUnscaled(frame, i % 3 * 600 + (pose==0 ? 0 : 1+(pose-1)/4) * 118 + (118-image.Width)/2, i / 3 * 200 + 15);
+                    if(pose==0 || (pose<=32 && (pose-1)%8==0))
+                        g.DrawImageUnscaled(frame, i % 3 * 600 + (pose==0 ? 0 : 1+(pose-1)/8) * 118 + (118-image.Width)/2, i / 3 * 200 + 15);
                 }
                 g.DrawString(Path.GetFileName(files[i]).Substring(0,2), font, Brushes.Black, i % 3 * 600 + 4, i / 3 * 200 + 2);
                 if(args.Length>2 && args[2]=="side" && !Path.GetFileName(files[i]).StartsWith("04-") && upperArmChanges<8) throw new Exception("Upper arm stayed fixed: "+files[i]);
