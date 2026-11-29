@@ -24,7 +24,7 @@ internal sealed partial class Game : Form
     private static readonly Color Cream = Color.FromArgb(255, 237, 207);
     private static readonly RectangleF[] obstacles = {
         new RectangleF(.045f, .535f, .185f, .405f), new RectangleF(.70f, .68f, .21f, .23f),
-        new RectangleF(.16f, .48f, .16f, .07f), new RectangleF(.90f, .50f, .085f, .04f),
+        new RectangleF(.16f, .48f, .16f, .07f),
         new RectangleF(.81f, .54f, .135f, .155f), new RectangleF(.375f, .80f, .10f, .10f), new RectangleF(.527f, .608f, .063f, .049f)
     };
     private static readonly PointF[] targets = { new PointF(.53f,.52f), new PointF(.675f,.74f), new PointF(.43f,.765f), new PointF(.79f,.52f) };
@@ -103,9 +103,10 @@ internal sealed partial class Game : Form
         {
             pixels.InterpolationMode = InterpolationMode.NearestNeighbor;
             pixels.PixelOffsetMode = PixelOffsetMode.Half;
-            pixels.DrawImageUnscaled(room, 0, 0);
+            pixels.DrawImageUnscaled(inGamingRoom ? gamingRoom : room, 0, 0);
+            if(inGamingRoom) DrawGamingBadges(pixels);
             if (position.Y < .64f) DrawPlayer(pixels);
-            DrawSprite(pixels, companion, new PointF(.56f, .64f), false, 0);
+            if(!inGamingRoom) DrawSprite(pixels, companion, new PointF(.56f, .64f), false, 0);
             if (position.Y >= .64f) DrawPlayer(pixels);
         }
         if (scene.Width != GridWidth) g.InterpolationMode = InterpolationMode.HighQualityBilinear;
@@ -121,7 +122,7 @@ internal sealed partial class Game : Form
             int target = Nearest();
             if (target >= 0)
             {
-                string hint = "E  ·  " + labels[target];
+                string hint = "E  ·  " + InteractionLabel(target);
                 SizeF hintSize = g.MeasureString(hint, normal);
                 float x = (ClientSize.Width - hintSize.Width) / 2;
                 using (var background = new SolidBrush(BackColor))
@@ -153,11 +154,11 @@ internal sealed partial class Game : Form
         else
             g.DrawImageUnscaled(image, x, y);
     }
-    private static bool Walkable(float x, float y)
+    private bool Walkable(float x, float y)
     {
-        if (x < .075f || x > .91f || y < .515f || y > .96f) return false;
+        if (x < (inGamingRoom ? .10f : .075f) || x > (inGamingRoom ? .94f : .91f) || y < (inGamingRoom ? .63f : .515f) || y > .96f) return false;
         RectangleF feet = new RectangleF(x - .014f, y - .022f, .028f, .044f);
-        foreach (RectangleF obstacle in obstacles)
+        foreach (RectangleF obstacle in inGamingRoom ? gamingObstacles : obstacles)
             if (feet.IntersectsWith(obstacle)) return false;
         return true;
     }
@@ -187,6 +188,8 @@ internal sealed partial class Game : Form
 
     private int Nearest()
     {
+        if(DoorNearby()==4) return 4;
+        if(inGamingRoom) return -1;
         int index = -1;
         float best = .085f * .085f;
         for (int i = 0; i < targets.Length; i++)
@@ -222,6 +225,8 @@ internal sealed partial class Game : Form
         if (e.Button != MouseButtons.Left) return;
         RectangleF scene = Scene();
         var point = new PointF((e.X - scene.X) / scene.Width, (e.Y - scene.Y) / scene.Height);
+        if((inGamingRoom ? GamingDoor : LivingDoor).Contains(point)) { ChangeRoom(); return; }
+        if(inGamingRoom) return;
         for (int i = 0; i < hotspots.Length; i++)
             if (hotspots[i].Contains(point)) { Interact(i); break; }
         base.OnMouseClick(e);
@@ -230,6 +235,7 @@ internal sealed partial class Game : Form
     private void Interact(int id)
     {
         if (id < 0) return;
+        if(id==4) { ChangeRoom(); return; }
         keys.Clear();
         if (id == 3) { OpenWardrobe(); return; }
         using (var panel = new Form {
@@ -277,6 +283,7 @@ internal sealed partial class Game : Form
 
     private bool SelfTest()
     {
+        if(!TestRoomTravel()) return false;
         if (outfits.Count == 0 || worn == null || worn.Image.Height != 177) return false;
         if (room.Width != GridWidth || room.Height != GridHeight || map.Width < 100 || player.Height != 177 || companion.Height != 162) return false;
         keys.Add(Keys.Right);
@@ -284,7 +291,7 @@ internal sealed partial class Game : Form
         keys.Clear();
         bool movement = position.X > .66f && position.X <= .687f && Nearest() == 1;
         foreach (PointF target in targets) if (!Walkable(target.X, target.Y)) return false;
-        foreach (RectangleF obstacle in obstacles)
+        foreach (RectangleF obstacle in inGamingRoom ? gamingObstacles : obstacles)
             if (Walkable(obstacle.X + obstacle.Width / 2, obstacle.Y + obstacle.Height / 2)) return false;
         if (!sideFacing || facing != 1) return false;
         keys.Add(Keys.Left); UpdatePosition(.016f); keys.Clear();
@@ -314,6 +321,7 @@ internal sealed partial class Game : Form
             }
             frame.Dispose();
             room.Dispose();
+            gamingRoom.Dispose();
             map.Dispose();
             player.Dispose();
             companion.Dispose();

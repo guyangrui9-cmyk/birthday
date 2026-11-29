@@ -8,7 +8,10 @@ function loadImage(file) {
   image.src = 'assets/' + file;
   return image;
 }
-const background = loadImage('room.png');
+const livingBackground = loadImage('room.png');
+const gamingBackground = loadImage('gaming-room.png');
+let background = livingBackground;
+let inGamingRoom = false;
 const outfits = window.wardrobeOutfits.map(file => ({
   file,
   name: file.replace(/^\d+-|\.png$/g, ''),
@@ -117,6 +120,7 @@ const directions = {
   w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0],
 };
 const objects = {
+  door: { label: '进入电竞房', x: .875, y: .515 },
   wardrobe: { label: '衣橱', x: .79, y: .52 },
   map: { label: '旅行回忆电视', x: .53, y: .52 },
   gift: { label: '生日礼物', x: .675, y: .74 },
@@ -124,7 +128,7 @@ const objects = {
 };
 const obstacles = [
   [.045, .535, .23, .94], [.70, .68, .91, .91],
-  [.16, .48, .32, .55], [.90, .50, .985, .54],
+  [.16, .48, .32, .55],
   [.81, .54, .945, .695], [.375, .80, .475, .90], [.527, .608, .59, .657],
 ];
 const ratio = canvas.width / canvas.height;
@@ -133,13 +137,15 @@ const distance = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) / ratio);
 function isWalkable(x, y) {
   const marginX = .014;
   const marginY = .022;
-  return x >= .075 && x <= .91 && y >= .515 && y <= .96 &&
-    !obstacles.some(([left, top, right, bottom]) =>
+  return x >= (inGamingRoom ? .10 : .075) && x <= (inGamingRoom ? .94 : .91) && y >= (inGamingRoom ? .63 : .515) && y <= .96 &&
+    !(inGamingRoom ? gamingObstacles : obstacles).some(([left, top, right, bottom]) =>
       x + marginX > left && x - marginX < right &&
       y + marginY > top && y - marginY < bottom);
 }
 
 function nearestObject() {
+  if(distance(position,objects.door)<.095) return 'door';
+  if(inGamingRoom) return;
   return Object.keys(objects)
     .filter(id => distance(position, objects[id]) < .085)
     .sort((a, b) => distance(position, objects[a]) - distance(position, objects[b]))[0];
@@ -147,6 +153,7 @@ function nearestObject() {
 
 function interact(id = nearestObject()) {
   if (!id || dialog.open) return;
+  if(id === 'door') { changeRoom(); return; }
   keys.clear();
   title.textContent = objects[id].label;
   if (id === 'wardrobe') {
@@ -230,7 +237,7 @@ function tick(now) {
     pixels.drawImage(background, 0, 0);
     const drawPlayer = drawWalkingPlayer;
     if (position.y < .64) drawPlayer();
-    drawSprite(companion, .56, .64);
+    if(!inGamingRoom) drawSprite(companion, .56, .64);
     if (position.y >= .64) drawPlayer();
   }
   const target = nearestObject();
@@ -310,3 +317,26 @@ function showWardrobe(managing) {
     grid.append(card);
   }
 }
+
+const gamingObstacles = [
+  [.225,.37,.805,.62],[.315,.46,.415,.72],[.61,.46,.715,.72],
+  [.06,.36,.23,.76],[.82,.41,.99,.86],[.425,.685,.605,.93],
+];
+const doorButton=document.createElement('button');
+doorButton.type='button';doorButton.className='hotspot';
+doorButton.addEventListener('click',changeRoom);room.append(doorButton);
+function layoutDoor() {
+  Object.assign(doorButton.style,inGamingRoom ? {left:'1%',top:'40%',width:'9%',height:'56%'} : {left:'89%',top:'13%',width:'10.5%',height:'43%'});
+  doorButton.setAttribute('aria-label',objects.door.label);
+}
+function changeRoom() {
+  inGamingRoom=!inGamingRoom;
+  background=inGamingRoom ? gamingBackground : livingBackground;
+  Object.assign(position,inGamingRoom ? {x:.14,y:.82} : {x:.875,y:.515});
+  objects.door=inGamingRoom ? {label:'返回客厅',x:.14,y:.82} : {label:'进入电竞房',x:.875,y:.515};
+  keys.clear();walkingTime=0;stride=0;sideFacing=false;backFacing=false;
+  document.querySelector('h1').textContent=inGamingRoom ? '我们的电竞房' : '我们的小屋';
+  document.querySelectorAll('[data-object]').forEach(button=>{button.hidden=inGamingRoom;});
+  layoutDoor();
+}
+layoutDoor();
