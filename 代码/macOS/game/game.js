@@ -133,7 +133,7 @@ const directions = {
 const objects = {
   door: { label: '进入电竞房', x: .875, y: .515 },
   wardrobe: { label: '衣橱', x: .79, y: .52 },
-  map: { label: '旅行回忆电视', x: .53, y: .52 },
+  map: { label: '世界旅行地图', x: .45, y: .52 },
   gift: { label: '生日礼物', x: .675, y: .74 },
   dog: { label: '摸摸小狗', x: .43, y: .765 },
 };
@@ -143,7 +143,7 @@ const obstacles = [
   [.81, .54, .945, .695], [.375, .80, .475, .90],
 ];
 const ratio = canvas.width / canvas.height;
-const distance = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) / ratio);
+const distance = (a, b) => Math.hypot(Math.max(0, Math.abs(a.x - b.x) - (b === objects.map ? .047 : 0)), (a.y - b.y) / ratio);
 
 function isWalkable(x, y) {
   const marginX = .014;
@@ -176,13 +176,7 @@ function interact(id = nearestObject()) {
     title.textContent = '我们的衣橱';
     showWardrobe(false, active);
   } else if (id === 'map') {
-    content.innerHTML = '<div class="travel-map"><img src="assets/map.png" alt="旅行贴板上的世界地图"><button data-memory="0" style="left:52%;top:28%" aria-label="示例旅行一">1</button><button data-memory="1" style="left:78%;top:36%" aria-label="示例旅行二">2</button></div><p id="memory">选一个编号，看看旅行卡片的效果。</p>';
-    const memories = ['示例 · 山间旅行。这里可以放一张照片和当天的故事。', '示例 · 海边旅行。这里可以记录一起看过的风景。'];
-    content.querySelectorAll('[data-memory]').forEach(pin => {
-      pin.addEventListener('click', () => {
-        content.querySelector('#memory').textContent = memories[Number(pin.dataset.memory)];
-      });
-    });
+    openTravel(dialog, title, content);
   } else if (id === 'gift') {
     content.innerHTML = '<p>桌上的礼物是给你的。</p><button id="unwrap">拆开礼物</button>';
     document.querySelector('#unwrap').addEventListener('click', () => {
@@ -262,7 +256,9 @@ function tick(now) {
   if (stride < .001) { stride = 0; walkingTime = 0; }
   else walkingTime += seconds * 8;
   if (background.naturalWidth) {
-    pixels.drawImage(background, 0, 0);
+    pixels.imageSmoothingEnabled = true;
+    pixels.drawImage(background, 0, 0, canvas.width, canvas.height);
+    pixels.imageSmoothingEnabled = false;
     if (!inGamingRoom && dog.naturalWidth) {
       const center = Math.round(canvas.width * .425);
       const feet = Math.round(canvas.height * .91) - 3;

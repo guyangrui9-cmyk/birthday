@@ -8,7 +8,7 @@ header span,footer{color:#e4bf9a;font-size:14px}
 .background{width:100%;height:100%;display:block;image-rendering:auto}
 .hotspot{position:absolute;z-index:1;background:none;border:0;border-radius:10px;cursor:pointer}
 .hotspot:hover,.hotspot:focus-visible{outline:2px dashed #ffdf9b;background:#ffdc7622}
-[data-object=map]{left:31%;top:14.5%;width:25%;height:21%}
+[data-object=map]{left:34.3%;top:15%;width:21.7%;height:20%}
 [data-object=gift]{left:75%;top:63.5%;width:8%;height:15.5%}
 [data-object=dog]{left:37.5%;top:79%;width:10%;height:12%}
 #prompt{position:absolute;z-index:2;bottom:4%;left:50%;translate:-50%;background:#2b1916f5;border:1px solid #e4aa6d;padding:6px 12px;pointer-events:none;white-space:nowrap;font-size:clamp(11px,2vw,16px)}
@@ -27,11 +27,6 @@ dialog form{float:right}dialog form button{padding:0 9px;font-size:22px}dialog h
 .gift-icon{display:block;font-size:52px;margin:8px 0;animation:pop .45s both}
 @keyframes pop{from{transform:scale(.35) rotate(-15deg);opacity:0}to{transform:scale(1);opacity:1}}
 @media(pointer:coarse),(max-width:700px){body{padding:14px}.touch{display:flex}footer{font-size:12px}}
-.travel-map{position:relative}
-#dialog-content .travel-map img{display:block;height:auto;aspect-ratio:auto}
-.travel-map button{position:absolute;translate:-50% -50%;padding:0;width:28px;height:28px;background:#9b4536;color:#fff0d3;border:2px solid #ffe0a9;font-weight:bold}
-
-
 [data-object=wardrobe]{left:72%;top:10%;width:14%;height:38%}
 dialog:has(.wardrobe-grid){width:min(680px,calc(100% - 24px))}
 .wardrobe-toolbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
@@ -47,3 +42,31 @@ dialog:has(.wardrobe-grid){width:min(680px,calc(100% - 24px))}
 
 
 @media(pointer:coarse),(max-width:700px){main{width:min(100%,max(280px,calc((100svh - 185px) * 16 / 9)))}}
+dialog.travel{width:min(1080px,96vw);max-height:96vh;padding:16px;background:#fff1d3;border-color:#936036}
+.travel h2{max-width:calc(100% - 44px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin:0 0 10px}
+.travel button{background:#f2dcb6;border:0;padding:8px 14px;white-space:nowrap}
+.travel form button{padding:0 9px}
+.travel button:hover:not(:disabled){filter:brightness(.92)}
+.travel button:disabled{opacity:.5;cursor:default}
+.travel .primary{color:#fff1d3;background:#7d2f2e}
+.map-tools,.place-strip{display:flex;align-items:center;gap:7px;overflow-x:auto}
+.map-tools{margin-bottom:10px}
+.place-strip{min-height:40px;margin-top:10px;font-size:14px}
+.place-strip span,.place-strip small{padding:0 6px;white-space:nowrap}
+.travel-photo,.map-window{height:min(62vh,48vw);min-height:170px;position:relative;overflow:hidden}
+.map-window{touch-action:none;user-select:none;cursor:crosshair;background:#355155}
+.world-plane,.world-plane canvas,.continent{position:absolute}
+.world-plane canvas,.continent{pointer-events:none}
+#dialog-content .world-plane img,#dialog-content .travel-photo img{display:block;width:100%;height:100%;border:0;aspect-ratio:auto;object-fit:contain}
+.continent{color:#5e3931ba;font-weight:600;font-size:clamp(9px,1.25vw,14px);transform:translate(-50%,-50%);white-space:nowrap}
+.zoomed .continent{display:none}
+.travel .map-pin{position:absolute;transform:translate(-50%,-115%);border:7px solid #7d2f2e;background:#fff1d3;border-radius:50%;padding:0;width:23px;height:23px}
+.map-pin::after{content:"";position:absolute;left:-5px;top:11px;border:9px solid transparent;border-top:10px solid #7d2f2e}
+.map-pin span{position:absolute;bottom:21px;left:50%;transform:translateX(-50%);font-size:13px;background:#fff1d3;color:#7d2f2e;padding:3px 7px}
+.travel-photo{display:grid;place-items:center;color:#fff1d3;background:#2a1e1a;grid-template:100% / 100%}
+.place-picker{max-width:440px;margin:24px auto}
+.place-picker input{display:block;font:inherit;width:100%;padding:8px 12px;margin:14px 0;border:1px solid #a66c43;background:#fffaf0}
+.place-picker div{display:grid;gap:4px;height:34vh;overflow:auto;align-content:start}
+.place-picker button{text-align:left;white-space:normal}
+@media(min-width:820px){.travel h2{max-width:calc(100% - 450px)}.map-tools{margin:-44px 44px 12px auto;width:max-content}}
+@media(max-width:700px){dialog.travel{padding:10px}.travel button{padding:6px 9px}.map-tools,.place-strip{font-size:13px}.travel h2{font-size:20px}}

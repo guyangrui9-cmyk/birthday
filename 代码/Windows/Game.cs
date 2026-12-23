@@ -30,11 +30,11 @@ internal sealed partial class Game : Form
         new RectangleF(.16f, .48f, .16f, .07f),
         new RectangleF(.81f, .54f, .135f, .155f), new RectangleF(.375f, .80f, .10f, .10f)
     };
-    private static readonly PointF[] targets = { new PointF(.53f,.52f), new PointF(.675f,.74f), new PointF(.43f,.765f), new PointF(.79f,.52f) };
+    private static readonly PointF[] targets = { new PointF(.45f,.52f), new PointF(.675f,.74f), new PointF(.43f,.765f), new PointF(.79f,.52f) };
     private static readonly RectangleF[] hotspots = {
-        new RectangleF(.31f,.145f,.25f,.21f), new RectangleF(.75f,.635f,.08f,.155f), new RectangleF(.375f,.79f,.10f,.12f), new RectangleF(.72f,.10f,.14f,.38f)
+        new RectangleF(.343f,.15f,.217f,.20f), new RectangleF(.75f,.635f,.08f,.155f), new RectangleF(.375f,.79f,.10f,.12f), new RectangleF(.72f,.10f,.14f,.38f)
     };
-    private static readonly string[] labels = { "旅行回忆电视", "生日礼物", "摸摸小狗", "衣橱" };
+    private static readonly string[] labels = { "世界旅行地图", "生日礼物", "摸摸小狗", "衣橱" };
     private float phase;
     private float stride;
     private double lastTick;
@@ -82,7 +82,7 @@ internal sealed partial class Game : Form
     {
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
         using (var image = Image.FromStream(stream))
-            return new Bitmap(image);
+            return name == "room.png" ? new Bitmap(image, GridWidth, GridHeight) : new Bitmap(image);
     }
 
     private RectangleF Scene()
@@ -207,6 +207,7 @@ internal sealed partial class Game : Form
         for (int i = 0; i < targets.Length; i++)
         {
             float dx = targets[i].X - active.Position.X;
+            if (i == 0) dx = Math.Max(0, Math.Abs(dx) - .047f);
             float dy = (targets[i].Y - active.Position.Y) * GridHeight / (float)GridWidth;
             float distance = dx * dx + dy * dy;
             if (distance < best) { best = distance; index = i; }
@@ -254,9 +255,16 @@ internal sealed partial class Game : Form
         if (id < 0) return;
         if(id==4) { ChangeRoom(); return; }
         keys.Clear();
+        if (id == 0)
+        {
+            timer.Stop();
+            try { using (var journal = new TravelJournal(map)) journal.ShowDialog(this); }
+            finally { timer.Start(); }
+            return;
+        }
         if (id == 3) { OpenWardrobe(); return; }
         using (var panel = new Form {
-            Text = labels[id], ClientSize = new Size(440, id == 0 ? 365 : 155),
+            Text = labels[id], ClientSize = new Size(440, 155),
             StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false,
             BackColor = Cream, ForeColor = BackColor, Font = normal
@@ -265,17 +273,9 @@ internal sealed partial class Game : Form
             var close = new Button { Text = "返回", Bounds = new Rectangle(340, panel.ClientSize.Height - 44, 80, 30), DialogResult = DialogResult.Cancel };
             panel.CancelButton = close;
             panel.Controls.Add(close);
-            var message = new Label { Bounds = new Rectangle(20, id == 0 ? 273 : 25, 400, 56) };
+            var message = new Label { Bounds = new Rectangle(20, 25, 400, 56) };
             panel.Controls.Add(message);
-            if (id == 0)
-            {
-                var board = new PictureBox { Image = map, SizeMode = PictureBoxSizeMode.StretchImage, Bounds = new Rectangle(20,15,400,250) };
-                panel.Controls.Add(board);
-                message.Text = "点地图上的编号查看示例旅行回忆。";
-                AddPin(board, 1, 196, 61, message, "示例 · 山间旅行。这里可以放当天的照片和故事。");
-                AddPin(board, 2, 300, 82, message, "示例 · 海边旅行。这里可以记录一起看过的风景。");
-            }
-            else if (id == 1)
+            if (id == 1)
             {
                 message.Text = "桌上的礼物是给你的。";
                 var unwrap = new Button { Text = "拆开礼物", Bounds = new Rectangle(20, 93, 110, 32) };
@@ -297,13 +297,6 @@ internal sealed partial class Game : Form
             }
             panel.ShowDialog(this);
         }
-    }
-
-    private static void AddPin(Control board, int number, int x, int y, Label label, string text)
-    {
-        var pin = new Button { Text = number.ToString(), Bounds = new Rectangle(x,y,30,30), BackColor = Cream };
-        pin.Click += delegate { label.Text = text; };
-        board.Controls.Add(pin);
     }
 
     private bool SelfTest()

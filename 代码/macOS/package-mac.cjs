@@ -31,13 +31,14 @@ const resources = bundle + '/Contents/Resources/app/';
 for (const file of ['main.cjs', 'package.json']) {
   zip.addFile(resources + file, fs.readFileSync(path.join(__dirname, file)));
 }
-for (const file of ['index.html', 'style.css', 'game.js']) {
+for (const file of ['index.html', 'style.css', 'game.js', 'travel.js']) {
   zip.addFile(resources + file, fs.readFileSync(path.join(game, file)));
 }
+zip.addFile(resources + 'cities.js', Buffer.from('window.cityIndex = ' + JSON.stringify(fs.readFileSync(path.join(project, '代码/cities.tsv'), 'utf8')) + ';'));
 const images = {
-  'room.png': ['房间', 'room-door-game.png'],
+  'room.png': ['房间', 'room-atlas.png'],
   'gaming-room.png': ['房间', 'gaming-room-game.png'],
-  'map.png': ['房间', 'map-game.png'],
+  'map.png': ['房间', 'world.png'],
   'dog.png': ['人物', '小狗', 'dog-game.png'],
 };
 for (const [file, segments] of Object.entries(images)) {
