@@ -12,36 +12,61 @@ const livingBackground = loadImage('room.png');
 const gamingBackground = loadImage('gaming-room.png');
 let background = livingBackground;
 let inGamingRoom = false;
-const outfits = window.wardrobeOutfits.map(file => ({
-  file,
-  name: file.replace(/^\d+-|\.png$/g, ''),
-}));
-const defaultOutfit = outfits.find(({ file }) => file.startsWith('05-')) ?? outfits[0];
-function readWardrobe() {
-  try {
-    return JSON.parse(localStorage.getItem('wardrobe') || '{}') ?? {};
-  } catch {
-    return {};
-  }
+function resident(name, storageKey, files, x, defaultId) {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(storageKey) || '{}') ?? {}; } catch {}
+  const outfits = files.map(file => ({ file, name: file.replace(/^\d+-|\.png$/g, '') }));
+  const person = {
+    name, storageKey, outfits, position: { x, y: .71 }, facing: 1, sideFacing: false, backFacing: false,
+    hidden: new Set(Array.isArray(saved.hidden) ? saved.hidden : []),
+    save() {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify({ worn: this.worn.file, hidden: [...this.hidden] }));
+      } catch {
+        // Keep the current session usable when storage is unavailable.
+      }
+    },
+    wear(outfit) {
+      this.worn = outfit;
+      if (files === window.myOutfits) {
+        this.frames = loadImage('mine/' + outfit.file);
+      } else {
+        this.player = loadImage('outfits/' + outfit.file);
+        this.sidePlayer = loadImage('outfits-side/' + outfit.file);
+        this.backPlayer = loadImage('outfits-back/' + outfit.file);
+      }
+    },
+  };
+  person.wear(outfits.find(o => o.file === saved.worn) ?? outfits.find(o => o.file.startsWith(defaultId)) ?? outfits[0]);
+  return person;
 }
-const saved = readWardrobe();
-const hidden = new Set(Array.isArray(saved.hidden) ? saved.hidden : []);
-let worn = outfits.find(({ file }) => file === saved.worn) ?? defaultOutfit;
-let player = loadImage('outfits/' + worn.file);
-let sidePlayer = loadImage('outfits-side/' + worn.file);
-let backPlayer = loadImage('outfits-back/' + worn.file);
+const me = resident('我', 'my-wardrobe', window.myOutfits, .53, '01-');
+const yao = resident('刘瑶', 'wardrobe', window.wardrobeOutfits, .43, '05-');
+let active = me;
+let position = active.position;
+function other() { return active === me ? yao : me; }
 
-function saveWardrobe() {
-  try {
-    localStorage.setItem('wardrobe', JSON.stringify({ worn: worn.file, hidden: [...hidden] }));
-  } catch {
-    // Keep the current session usable when storage is unavailable.
-  }
+function switchResident() {
+  active = other();
+  position = active.position;
+  walkingTime = stride = 0;
+  document.querySelector('#current').textContent = '正在控制　' + active.name;
 }
-const companion = loadImage('companion.png');
 
 const walkingBodies = new WeakMap();
-function drawWalkingPlayer() {
+function drawResident(person, stride) {
+  const { position, facing, sideFacing, backFacing, frames, worn, player, sidePlayer, backPlayer } = person;
+  if (frames) {
+    if (!frames.naturalWidth) return;
+    const col = stride < .16 ? 0 : Math.round(walkingTime * 8 / Math.PI) % 16 + (stride < .72 ? 17 : 1);
+    const row = backFacing ? 2 : sideFacing ? 1 : 0;
+    pixels.save();
+    pixels.translate(Math.round(canvas.width * position.x), Math.round(canvas.height * position.y));
+    if (sideFacing && facing < 0) pixels.scale(-1, 1);
+    pixels.drawImage(frames, col * 112, row * 200, 112, 200, -56, -196, 112, 200);
+    pixels.restore();
+    return;
+  }
   const sprite = backFacing ? backPlayer : sideFacing ? sidePlayer : player;
   if (!sprite.naturalWidth) return;
   const p = window.walkProfiles[worn.file.slice(0, 2)];
@@ -95,26 +120,11 @@ function drawWalkingPlayer() {
   pixels.restore();
 }
 
-function drawSprite(image, x, y, flip = false, bounce = 0) {
-  if (!image.naturalWidth) return;
-  const left = Math.round(canvas.width * x - image.width / 2);
-  const top = Math.round(canvas.height * y) - image.height - bounce;
-  pixels.save();
-  if (flip) {
-    pixels.translate(left + image.width, top);
-    pixels.scale(-1, 1);
-    pixels.drawImage(image, 0, 0);
-  } else {
-    pixels.drawImage(image, left, top);
-  }
-  pixels.restore();
-}
 const prompt = document.querySelector('#prompt');
 const dialog = document.querySelector('dialog');
 const title = document.querySelector('#dialog-title');
 const content = document.querySelector('#dialog-content');
 const keys = new Set();
-const position = { x: .43, y: .71 };
 const directions = {
   ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
   w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0],
@@ -129,7 +139,7 @@ const objects = {
 const obstacles = [
   [.045, .535, .23, .94], [.70, .68, .91, .91],
   [.16, .48, .32, .55],
-  [.81, .54, .945, .695], [.375, .80, .475, .90], [.527, .608, .59, .657],
+  [.81, .54, .945, .695], [.375, .80, .475, .90],
 ];
 const ratio = canvas.width / canvas.height;
 const distance = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) / ratio);
@@ -141,6 +151,11 @@ function isWalkable(x, y) {
     !(inGamingRoom ? gamingObstacles : obstacles).some(([left, top, right, bottom]) =>
       x + marginX > left && x - marginX < right &&
       y + marginY > top && y - marginY < bottom);
+}
+
+function canStep(x, y) {
+  const parked = other().position;
+  return Math.hypot((x - parked.x) * canvas.width / 64, (y - parked.y) * canvas.height / 25) >= 1 && isWalkable(x, y);
 }
 
 function nearestObject() {
@@ -157,7 +172,8 @@ function interact(id = nearestObject()) {
   keys.clear();
   title.textContent = objects[id].label;
   if (id === 'wardrobe') {
-    showWardrobe(false);
+    title.textContent = '我们的衣橱';
+    showWardrobe(false, active);
   } else if (id === 'map') {
     content.innerHTML = '<div class="travel-map"><img src="assets/map.png" alt="旅行贴板上的世界地图"><button data-memory="0" style="left:52%;top:28%" aria-label="示例旅行一">1</button><button data-memory="1" style="left:78%;top:36%" aria-label="示例旅行二">2</button></div><p id="memory">选一个编号，看看旅行卡片的效果。</p>';
     const memories = ['示例 · 山间旅行。这里可以放一张照片和当天的故事。', '示例 · 海边旅行。这里可以记录一起看过的风景。'];
@@ -185,6 +201,11 @@ window.addEventListener('keydown', event => {
     keys.add(key);
   }
   if (key === 'e' && !event.repeat) interact();
+  if (key === 'c' && !event.repeat) interact('wardrobe');
+  if (key === 'Tab' && !event.shiftKey) {
+    event.preventDefault();
+    if (!event.repeat) switchResident();
+  }
 });
 window.addEventListener('keyup', event => {
   keys.delete(event.key.length === 1 ? event.key.toLowerCase() : event.key);
@@ -207,9 +228,15 @@ document.querySelector('#interact').addEventListener('click', () => interact());
 let previous = performance.now();
 let walkingTime = 0;
 let stride = 0;
-let facing = 1;
-let sideFacing = false;
-let backFacing = false;
+canvas.addEventListener('click', event => {
+  const rect = canvas.getBoundingClientRect();
+  const foot = other().position;
+  const dx = ((event.clientX - rect.left) / rect.width - foot.x) * canvas.width;
+  const dy = (foot.y - (event.clientY - rect.top) / rect.height) * canvas.height;
+  if (Math.abs(dx) < 39 && dy >= 0 && dy < 177) switchResident();
+});
+document.querySelector('#switch').addEventListener('click', switchResident);
+document.querySelector('#closet').addEventListener('click', () => interact('wardrobe'));
 function tick(now) {
   const step = Math.min((now - previous) / 1000, .04) * .19;
   previous = now;
@@ -224,21 +251,21 @@ function tick(now) {
   const length = Math.hypot(dx, dy) || 1;
   const x = position.x + dx * step / length;
   const y = position.y + dy * step * ratio / length;
-  if (isWalkable(x, position.y)) position.x = x;
-  if (isWalkable(position.x, y)) position.y = y;
+  if (canStep(x, position.y)) position.x = x;
+  if (canStep(position.x, y)) position.y = y;
   const moving = oldX !== position.x || oldY !== position.y;
-  if (dx) { facing = Math.sign(dx); sideFacing = true; backFacing = false; }
-  else if (dy) { sideFacing = false; backFacing = dy < 0; }
+  if (dx) { active.facing = Math.sign(dx); active.sideFacing = true; active.backFacing = false; }
+  else if (dy) { active.sideFacing = false; active.backFacing = dy < 0; }
   const seconds = step / .19;
   stride += ((moving ? 1 : 0) - stride) * Math.min(1, seconds * 12);
   if (stride < .001) { stride = 0; walkingTime = 0; }
   else walkingTime += seconds * 8;
   if (background.naturalWidth) {
     pixels.drawImage(background, 0, 0);
-    const drawPlayer = drawWalkingPlayer;
-    if (position.y < .64) drawPlayer();
-    if(!inGamingRoom) drawSprite(companion, .56, .64);
-    if (position.y >= .64) drawPlayer();
+    const behind = position.y < other().position.y;
+    if (behind) drawResident(active, stride);
+    drawResident(other(), 0);
+    if (!behind) drawResident(active, stride);
   }
   const target = nearestObject();
   const label = target ? 'E · ' + objects[target].label : '';
@@ -247,16 +274,13 @@ function tick(now) {
 }
 requestAnimationFrame(tick);
 
-
-
-
-
-function showWardrobe(managing) {
+function showWardrobe(managing, owner) {
+  const { outfits, hidden, worn } = owner;
   content.replaceChildren();
   const toolbar = document.createElement('div');
   toolbar.className = 'wardrobe-toolbar';
   const grid = document.createElement('div');
-  grid.className = 'wardrobe-grid';
+  grid.className = owner === me ? 'wardrobe-grid personal' : 'wardrobe-grid';
   content.append(toolbar, grid);
   const selected = new Set();
   const addButton = (label, action) => {
@@ -267,15 +291,19 @@ function showWardrobe(managing) {
     toolbar.append(button);
     return button;
   };
-  addButton(managing ? '返回换装' : '批量管理', () => showWardrobe(!managing));
+  for (const person of [me, yao]) {
+    const tab = addButton(person.name + '的衣橱', () => showWardrobe(false, person));
+    tab.setAttribute('aria-pressed', String(person === owner));
+  }
+  addButton(managing ? '返回换装' : '批量管理', () => showWardrobe(!managing, owner));
   if (managing) {
     const changeVisibility = shouldHide => {
       for (const file of selected) {
         if (shouldHide) hidden.add(file);
         else hidden.delete(file);
       }
-      saveWardrobe();
-      showWardrobe(true);
+      owner.save();
+      showWardrobe(true, owner);
     };
     addButton('全选', () => {
       grid.querySelectorAll('input').forEach(input => { input.checked = true; });
@@ -289,8 +317,14 @@ function showWardrobe(managing) {
   for (const outfit of available) {
     const card = document.createElement(managing ? 'label' : 'button');
     card.className = 'outfit-card';
-    const preview = loadImage('outfits/' + outfit.file);
-    preview.alt = '';
+    const preview = owner === me ? document.createElement('canvas') : loadImage('outfits/' + outfit.file);
+    if (owner === me) {
+      const frames = loadImage('mine/' + outfit.file);
+      preview.width = 112; preview.height = 200;
+      frames.onload = () => preview.getContext('2d').drawImage(frames, 0, 0);
+    } else {
+      preview.alt = '';
+    }
     const label = document.createElement('span');
     label.textContent = outfit.name + (hidden.has(outfit.file) ? ' · 已隐藏' : worn === outfit ? ' · 穿着中' : '');
     card.append(preview, label);
@@ -306,12 +340,9 @@ function showWardrobe(managing) {
     } else {
       card.setAttribute('aria-pressed', String(worn === outfit));
       card.addEventListener('click', () => {
-        worn = outfit;
-        player = preview;
-        sidePlayer = loadImage('outfits-side/' + worn.file);
-        backPlayer = loadImage('outfits-back/' + worn.file);
-        saveWardrobe();
-        showWardrobe(false);
+        owner.wear(outfit);
+        owner.save();
+        showWardrobe(false, owner);
       });
     }
     grid.append(card);
@@ -334,7 +365,9 @@ function changeRoom() {
   background=inGamingRoom ? gamingBackground : livingBackground;
   Object.assign(position,inGamingRoom ? {x:.14,y:.82} : {x:.875,y:.515});
   objects.door=inGamingRoom ? {label:'返回客厅',x:.14,y:.82} : {label:'进入电竞房',x:.875,y:.515};
-  keys.clear();walkingTime=0;stride=0;sideFacing=false;backFacing=false;
+  Object.assign(other().position, inGamingRoom ? { x:.25, y:.82 } : { x:.76, y:.52 });
+  keys.clear(); walkingTime = stride = 0;
+  me.sideFacing = me.backFacing = yao.sideFacing = yao.backFacing = false;
   document.querySelector('h1').textContent=inGamingRoom ? '我们的电竞房' : '我们的小屋';
   document.querySelectorAll('[data-object]').forEach(button=>{button.hidden=inGamingRoom;});
   layoutDoor();

@@ -14,8 +14,10 @@ internal sealed partial class Game : Form
     private readonly Bitmap frame = new Bitmap(GridWidth, GridHeight);
     private readonly Bitmap room = Asset("room.png");
     private readonly Bitmap map = Asset("map.png");
-    private readonly Bitmap player = Asset("player.png");
-    private readonly Bitmap companion = Asset("companion.png");
+    private readonly Resident me = new Resident("我", true, new PointF(.53f, .71f));
+    private readonly Resident yao = new Resident("刘瑶", false, new PointF(.43f, .71f));
+    private Resident active;
+    private Resident Other { get { return active == me ? yao : me; } }
     private readonly HashSet<Keys> keys = new HashSet<Keys>();
     private readonly Timer timer = new Timer { Interval = 16 };
     private readonly Stopwatch clock = Stopwatch.StartNew();
@@ -25,17 +27,13 @@ internal sealed partial class Game : Form
     private static readonly RectangleF[] obstacles = {
         new RectangleF(.045f, .535f, .185f, .405f), new RectangleF(.70f, .68f, .21f, .23f),
         new RectangleF(.16f, .48f, .16f, .07f),
-        new RectangleF(.81f, .54f, .135f, .155f), new RectangleF(.375f, .80f, .10f, .10f), new RectangleF(.527f, .608f, .063f, .049f)
+        new RectangleF(.81f, .54f, .135f, .155f), new RectangleF(.375f, .80f, .10f, .10f)
     };
     private static readonly PointF[] targets = { new PointF(.53f,.52f), new PointF(.675f,.74f), new PointF(.43f,.765f), new PointF(.79f,.52f) };
     private static readonly RectangleF[] hotspots = {
         new RectangleF(.31f,.145f,.25f,.21f), new RectangleF(.75f,.635f,.08f,.155f), new RectangleF(.375f,.79f,.10f,.12f), new RectangleF(.72f,.10f,.14f,.38f)
     };
     private static readonly string[] labels = { "旅行回忆电视", "生日礼物", "摸摸西施狗", "衣橱" };
-    private PointF position = new PointF(.43f, .71f);
-    private int facing = 1;
-    private bool sideFacing;
-    private bool backFacing;
     private float phase;
     private float stride;
     private double lastTick;
@@ -60,7 +58,7 @@ internal sealed partial class Game : Form
 
     private Game()
     {
-        LoadWardrobe();
+        active = me;
         Text = "我们的小屋";
         ClientSize = new Size(1080, 690);
         MinimumSize = new Size(560, 400);
@@ -105,9 +103,9 @@ internal sealed partial class Game : Form
             pixels.PixelOffsetMode = PixelOffsetMode.Half;
             pixels.DrawImageUnscaled(inGamingRoom ? gamingRoom : room, 0, 0);
             if(inGamingRoom) DrawGamingBadges(pixels);
-            if (position.Y < .64f) DrawPlayer(pixels);
-            if(!inGamingRoom) DrawSprite(pixels, companion, new PointF(.56f, .64f), false, 0);
-            if (position.Y >= .64f) DrawPlayer(pixels);
+            var first = active.Position.Y < Other.Position.Y ? active : Other;
+            DrawResident(pixels, first);
+            DrawResident(pixels, first == me ? yao : me);
         }
         if (scene.Width != GridWidth) g.InterpolationMode = InterpolationMode.HighQualityBilinear;
         g.DrawImage(frame, scene);
@@ -116,7 +114,9 @@ internal sealed partial class Game : Form
         {
             g.DrawRectangle(border, scene.X, scene.Y, scene.Width, scene.Height);
             g.DrawString(Text, heading, brush, scene.X, scene.Y - 42);
-            string controls = "WASD / 方向键移动     E 互动     也可以点击物品";
+            string status = "正在控制  " + active.Name;
+            g.DrawString(status, normal, brush, scene.Right - g.MeasureString(status, normal).Width, scene.Y - 31);
+            string controls = "WASD / 方向键移动    Tab 切换角色    C 衣橱    E 互动";
             SizeF size = g.MeasureString(controls, normal);
             g.DrawString(controls, normal, brush, (ClientSize.Width - size.Width) / 2, scene.Bottom + 15);
             int target = Nearest();
@@ -132,28 +132,22 @@ internal sealed partial class Game : Form
         }
     }
 
-    private void DrawPlayer(Graphics g)
+    private void DrawResident(Graphics g, Resident person)
     {
-        Bitmap image = worn == null ? player : backFacing ? worn.BackImage : sideFacing ? worn.SideImage : worn.Image;
         var state = g.Save();
-        g.TranslateTransform(GridWidth * position.X, GridHeight * position.Y);
-        if (sideFacing && facing < 0) g.ScaleTransform(-1, 1);
-        float bounce = sideFacing ? 0 : (float)(1 - Math.Cos(phase * 2)) * stride * .2f;
-        g.TranslateTransform(-image.Width / 2f + (sideFacing ? 0 : (float)Math.Sin(phase) * stride * .6f), -image.Height - bounce);
-        if (worn == null) g.DrawImageUnscaled(image, 0, 0);
-        else (backFacing ? worn.BackMotion : sideFacing ? worn.SideMotion : worn.Motion).Draw(g, phase, stride);
+        g.TranslateTransform((float)Math.Round(GridWidth * person.Position.X), (float)Math.Round(GridHeight * person.Position.Y));
+        if (person.View == 1 && person.Left) g.ScaleTransform(-1, 1);
+        person.Worn.Draw(g, person.View, phase, person == active ? stride : 0f);
         g.Restore(state);
     }
 
-    private static void DrawSprite(Graphics g, Bitmap image, PointF foot, bool flip, int bounce)
+    private void SwitchResident()
     {
-        int x = (int)Math.Round(GridWidth * foot.X - image.Width / 2f);
-        int y = (int)Math.Round(GridHeight * foot.Y) - image.Height - bounce;
-        if (flip)
-            g.DrawImage(image, new[] { new Point(x + image.Width,y), new Point(x,y), new Point(x + image.Width,y + image.Height) });
-        else
-            g.DrawImageUnscaled(image, x, y);
+        active = Other;
+        phase = stride = 0;
+        Invalidate();
     }
+
     private bool Walkable(float x, float y)
     {
         if (x < (inGamingRoom ? .10f : .075f) || x > (inGamingRoom ? .94f : .91f) || y < (inGamingRoom ? .63f : .515f) || y > .96f) return false;
@@ -163,19 +157,27 @@ internal sealed partial class Game : Form
         return true;
     }
 
+    private bool CanStep(float x, float y)
+    {
+        // Leave a little space at the feet while allowing the sprites to pass in depth.
+        float dx = (x - Other.Position.X) * GridWidth / 64f;
+        float dy = (y - Other.Position.Y) * GridHeight / 25f;
+        return dx * dx + dy * dy >= 1 && Walkable(x, y);
+    }
+
     private void UpdatePosition(float seconds)
     {
         int dx = Axis(Keys.Right, Keys.D) - Axis(Keys.Left, Keys.A);
         int dy = Axis(Keys.Down, Keys.S) - Axis(Keys.Up, Keys.W);
-        if (dx != 0) { facing = Math.Sign(dx); sideFacing = true; backFacing = false; }
-        else if (dy != 0) { sideFacing = false; backFacing = dy < 0; }
+        if (dx != 0) { active.Left = dx < 0; active.View = 1; }
+        else if (dy != 0) active.View = dy < 0 ? 2 : 0;
         float step = seconds * .19f / (float)Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
-        PointF before = position;
-        float x = position.X + dx * step;
-        float y = position.Y + dy * step * GridWidth / (float)GridHeight;
-        if (Walkable(x, position.Y)) position.X = x;
-        if (Walkable(position.X, y)) position.Y = y;
-        bool moving = before != position;
+        PointF before = active.Position;
+        float x = active.Position.X + dx * step;
+        float y = active.Position.Y + dy * step * GridWidth / (float)GridHeight;
+        if (CanStep(x, active.Position.Y)) active.Position.X = x;
+        if (CanStep(active.Position.X, y)) active.Position.Y = y;
+        bool moving = before != active.Position;
         stride += ((moving ? 1f : 0f) - stride) * Math.Min(1f, seconds * 12f);
         if (stride < .001f) { stride = 0; phase = 0; }
         else phase += seconds * 8f;
@@ -194,8 +196,8 @@ internal sealed partial class Game : Form
         float best = .085f * .085f;
         for (int i = 0; i < targets.Length; i++)
         {
-            float dx = targets[i].X - position.X;
-            float dy = (targets[i].Y - position.Y) * GridHeight / (float)GridWidth;
+            float dx = targets[i].X - active.Position.X;
+            float dy = (targets[i].Y - active.Position.Y) * GridHeight / (float)GridWidth;
             float distance = dx * dx + dy * dy;
             if (distance < best) { best = distance; index = i; }
         }
@@ -204,13 +206,15 @@ internal sealed partial class Game : Form
 
     protected override bool IsInputKey(Keys keyData)
     {
-        return (keyData >= Keys.Left && keyData <= Keys.Down) || base.IsInputKey(keyData);
+        return keyData == Keys.Tab || (keyData >= Keys.Left && keyData <= Keys.Down) || base.IsInputKey(keyData);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         bool added = keys.Add(e.KeyCode);
-        if (e.KeyCode == Keys.E && added) Interact(Nearest());
+        if (added && e.KeyData == Keys.Tab) { SwitchResident(); e.Handled = true; }
+        if (added && e.KeyCode == Keys.C) Interact(3);
+        if (added && e.KeyCode == Keys.E) Interact(Nearest());
         base.OnKeyDown(e);
     }
 
@@ -225,6 +229,9 @@ internal sealed partial class Game : Form
         if (e.Button != MouseButtons.Left) return;
         RectangleF scene = Scene();
         var point = new PointF((e.X - scene.X) / scene.Width, (e.Y - scene.Y) / scene.Height);
+        float otherX = Math.Abs(point.X - Other.Position.X) * GridWidth;
+        float otherY = (Other.Position.Y - point.Y) * GridHeight;
+        if (otherX < 39 && otherY >= 0 && otherY < 177) { SwitchResident(); return; }
         if((inGamingRoom ? GamingDoor : LivingDoor).Contains(point)) { ChangeRoom(); return; }
         if(inGamingRoom) return;
         for (int i = 0; i < hotspots.Length; i++)
@@ -283,25 +290,38 @@ internal sealed partial class Game : Form
 
     private bool SelfTest()
     {
-        if(!TestRoomTravel()) return false;
-        if (outfits.Count == 0 || worn == null || worn.Image.Height != 177) return false;
-        if (room.Width != GridWidth || room.Height != GridHeight || map.Width < 100 || player.Height != 177 || companion.Height != 162) return false;
+        if (room.Width != GridWidth || room.Height != GridHeight || map.Width < 100) return false;
+        if (me.Outfits.Count < 6 || yao.Outfits.Count < 21 || me.Worn == null || yao.Worn == null) return false;
+        foreach (var outfit in yao.Outfits)
+            foreach (var image in outfit.Views) if (image.Height != 177) return false;
+        for (int i = 0; i < 2; i++)
+        {
+            PointF before = active.Position;
+            PointF parked = Other.Position;
+            if (!TestRoomTravel()) return false;
+            keys.Add(Keys.Left); UpdatePosition(.04f); keys.Clear();
+            if (active.Position.X >= before.X || Other.Position != parked || !active.Left || active.View != 1) return false;
+            active.Position = before;
+            SwitchResident();
+            if (active.Position != parked || stride != 0) return false;
+        }
+        if (active != me) return false;
         keys.Add(Keys.Right);
         for (int i = 0; i < 120; i++) UpdatePosition(.016f);
         keys.Clear();
-        bool movement = position.X > .66f && position.X <= .687f && Nearest() == 1;
+        bool movement = active.Position.X > .66f && active.Position.X <= .687f && Nearest() == 1;
         foreach (PointF target in targets) if (!Walkable(target.X, target.Y)) return false;
         foreach (RectangleF obstacle in inGamingRoom ? gamingObstacles : obstacles)
             if (Walkable(obstacle.X + obstacle.Width / 2, obstacle.Y + obstacle.Height / 2)) return false;
-        if (!sideFacing || facing != 1) return false;
+        if (active.View != 1 || active.Left) return false;
         keys.Add(Keys.Left); UpdatePosition(.016f); keys.Clear();
-        if (!sideFacing || facing != -1) return false;
+        if (active.View != 1 || !active.Left) return false;
         UpdatePosition(.016f);
-        if (!sideFacing) return false; // Idle keeps the last horizontal view.
+        if (active.View != 1) return false; // Idle keeps the last horizontal view.
         keys.Add(Keys.Up); UpdatePosition(.016f); keys.Clear();
-        if (!backFacing || sideFacing) return false;
+        if (active.View != 2) return false;
         keys.Add(Keys.Down); UpdatePosition(.016f); keys.Clear();
-        return movement && !sideFacing && !backFacing && outfits.TrueForAll(outfit => outfit.SideImage.Height == 177 && outfit.BackImage.Height == 177);
+        return movement && active.View == 0;
     }
 
     protected override void Dispose(bool disposing)
@@ -309,32 +329,15 @@ internal sealed partial class Game : Form
         if (disposing)
         {
             timer.Dispose();
-            foreach (Outfit outfit in outfits)
-            {
-                outfit.Preview.Dispose();
-                outfit.Motion.Dispose();
-                outfit.SideMotion.Dispose();
-                outfit.SideImage.Dispose();
-                outfit.BackMotion.Dispose();
-                outfit.BackImage.Dispose();
-                outfit.Image.Dispose();
-            }
+            me.Dispose();
+            yao.Dispose();
             frame.Dispose();
             room.Dispose();
             gamingRoom.Dispose();
             map.Dispose();
-            player.Dispose();
-            companion.Dispose();
             heading.Dispose();
             normal.Dispose();
         }
         base.Dispose(disposing);
     }
 }
-
-
-
-
-
-
-

@@ -38,11 +38,15 @@ const images = {
   'room.png': ['房间', 'room-door-game.png'],
   'gaming-room.png': ['房间', 'gaming-room-game.png'],
   'map.png': ['房间', 'map-game.png'],
-  'player.png': ['人物', 'player-game.png'],
-  'companion.png': ['人物', 'companion-game.png'],
 };
 for (const [file, segments] of Object.entries(images)) {
   zip.addFile(resources + 'assets/' + file, fs.readFileSync(path.join(assets, ...segments)));
+}
+const mineDir = path.join(assets, '人物', '我的衣橱', '行走');
+const myOutfits = fs.readdirSync(mineDir).filter(file => /^\d\d-.+\.png$/u.test(file)).sort();
+assert(myOutfits.length, 'Personal wardrobe is empty.');
+for (const file of myOutfits) {
+  zip.addFile(resources + 'assets/mine/' + file, fs.readFileSync(path.join(mineDir, file)));
 }
 const outfitDir = path.join(assets, '人物', '游戏装扮');
 const outfitFiles = fs.readdirSync(outfitDir).filter(file => /^\d\d-.+\.png$/u.test(file)).sort();
@@ -57,7 +61,7 @@ const profiles = Object.fromEntries(fs.readFileSync(path.join(project, '代码',
   return [id, { kind, root: +root, left: +left, right: +right, travel: +travel, lift: +lift }];
 }));
 for (const file of outfitFiles) assert(profiles[file.slice(0, 2)], 'Missing walk profile: ' + file);
-zip.addFile(resources + 'outfits.js', Buffer.from('window.wardrobeOutfits = ' + JSON.stringify(outfitFiles) + ';window.walkProfiles = ' + JSON.stringify(profiles) + ';'));
+zip.addFile(resources + 'outfits.js', Buffer.from('window.myOutfits = ' + JSON.stringify(myOutfits) + ';window.wardrobeOutfits = ' + JSON.stringify(outfitFiles) + ';window.walkProfiles = ' + JSON.stringify(profiles) + ';'));
 zip.writeZip(output);
 const packaged = new Zip(output);
 for (const [name, attributes] of originalEntries) {
@@ -66,8 +70,3 @@ for (const [name, attributes] of originalEntries) {
 assert.equal(JSON.parse(packaged.readAsText(resources + 'package.json')).main, 'main.cjs');
 assert(packaged.getEntry(resources + 'assets/room.png'));
 console.log(output);
-
-
-
-
-

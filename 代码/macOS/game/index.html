@@ -10,7 +10,7 @@
 </head>
 <body>
 <main>
-  <header><h1>我们的小屋</h1><span>生日特别篇</span></header>
+  <header><h1>我们的小屋</h1><span id="current" aria-live="polite">正在控制　我</span></header>
   <div class="room" aria-label="像素客厅">
     <canvas class="background" width="1440" height="810" aria-label="像素客厅和角色"></canvas>
     <button class="hotspot" data-object="wardrobe" aria-label="衣橱"></button>
@@ -19,12 +19,14 @@
     <button class="hotspot" data-object="dog" aria-label="西施狗"></button>
     <div id="prompt" role="status"></div>
   </div>
-  <footer><span><kbd>WASD</kbd> / <kbd>方向键</kbd> 移动</span><span><kbd>E</kbd> 互动，也可以点击物品</span></footer>
+  <footer><span><kbd>WASD</kbd> / <kbd>方向键</kbd> 移动</span><span><kbd>Tab</kbd> 切换角色</span><span><kbd>C</kbd> 衣橱</span><span><kbd>E</kbd> 互动</span></footer>
   <div class="touch" aria-label="触屏操作">
     <button data-key="ArrowUp" aria-label="向上">↑</button>
     <button data-key="ArrowLeft" aria-label="向左">←</button>
     <button data-key="ArrowDown" aria-label="向下">↓</button>
     <button data-key="ArrowRight" aria-label="向右">→</button>
+    <button id="switch">换人</button>
+    <button id="closet">衣橱</button>
     <button id="interact">互动</button>
   </div>
 </main>
@@ -35,8 +37,3 @@
 </dialog>
 </body>
 </html>
-
-
-
-
-

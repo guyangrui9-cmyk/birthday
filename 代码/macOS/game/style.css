@@ -15,7 +15,7 @@ header span,footer{color:#e4bf9a;font-size:14px}
 #prompt:empty{display:none}
 footer{padding-top:20px;justify-content:center;flex-wrap:wrap}
 kbd{background:#412b24;border:1px solid #a57656;border-radius:4px;padding:2px 6px;color:#fff4dc}
-.touch{display:none;justify-content:center;gap:8px;margin-top:14px}
+.touch{display:none;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:14px}
 button{font:inherit}
 .touch button,dialog button{border:1px solid #a66c43;background:#f7d6a6;color:#40241d;padding:8px 14px;border-radius:4px;cursor:pointer;touch-action:none}
 dialog{width:min(440px,calc(100% - 32px));color:#442720;background:#fff0d3;border:4px double #a96a45;box-shadow:0 8px 0 #311710;padding:26px}
@@ -33,7 +33,10 @@ dialog form{float:right}dialog form button{padding:0 9px;font-size:22px}dialog h
 [data-object=wardrobe]{left:72%;top:10%;width:14%;height:38%}
 dialog:has(.wardrobe-grid){width:min(680px,calc(100% - 24px))}
 .wardrobe-toolbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.wardrobe-toolbar [aria-pressed=true]{background:#442720;color:#fff0d3}
+.outfit-card canvas{width:auto;height:94px}
 .wardrobe-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:8px;max-height:52vh;overflow:auto}
+@media(min-width:540px){.wardrobe-grid.personal{grid-template-columns:repeat(3,1fr)}}
 .outfit-card{position:relative;display:grid;justify-items:center;gap:4px;padding:8px;border:1px solid #bd8d62;background:#ffe3b4;border-radius:4px;cursor:pointer;color:#442720;font-size:13px}
 .outfit-card[aria-pressed=true]{outline:2px solid #8b5237;outline-offset:-2px}
 #dialog-content .outfit-card img{width:auto;height:94px;aspect-ratio:auto;object-fit:contain;border:0;image-rendering:auto}
@@ -42,5 +45,3 @@ dialog:has(.wardrobe-grid){width:min(680px,calc(100% - 24px))}
 
 
 @media(pointer:coarse),(max-width:700px){main{width:min(100%,max(280px,calc((100svh - 185px) * 16 / 9)))}}
-
-
