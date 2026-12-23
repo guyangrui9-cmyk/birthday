@@ -22,6 +22,8 @@ dialog{width:min(440px,calc(100% - 32px));color:#442720;background:#fff0d3;borde
 dialog::backdrop{background:#201212ac}
 dialog form{float:right}dialog form button{padding:0 9px;font-size:22px}dialog h2{margin:0 0 16px}dialog p{line-height:1.65}
 #dialog-content img{width:100%;aspect-ratio:1.8;object-fit:cover;image-rendering:auto;border:3px solid #b8794f}
+.pet-greeting{display:flex;align-items:center;gap:16px}
+#dialog-content .pet-greeting img{width:min(40%,138px);aspect-ratio:auto;object-fit:contain;border:0}
 .gift-icon{display:block;font-size:52px;margin:8px 0;animation:pop .45s both}
 @keyframes pop{from{transform:scale(.35) rotate(-15deg);opacity:0}to{transform:scale(1);opacity:1}}
 @media(pointer:coarse),(max-width:700px){body{padding:14px}.touch{display:flex}footer{font-size:12px}}

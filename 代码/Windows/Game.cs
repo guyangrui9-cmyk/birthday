@@ -14,6 +14,7 @@ internal sealed partial class Game : Form
     private readonly Bitmap frame = new Bitmap(GridWidth, GridHeight);
     private readonly Bitmap room = Asset("room.png");
     private readonly Bitmap map = Asset("map.png");
+    private readonly Bitmap dog = Asset("dog.png");
     private readonly Resident me = new Resident("我", true, new PointF(.53f, .71f));
     private readonly Resident yao = new Resident("刘瑶", false, new PointF(.43f, .71f));
     private Resident active;
@@ -33,7 +34,7 @@ internal sealed partial class Game : Form
     private static readonly RectangleF[] hotspots = {
         new RectangleF(.31f,.145f,.25f,.21f), new RectangleF(.75f,.635f,.08f,.155f), new RectangleF(.375f,.79f,.10f,.12f), new RectangleF(.72f,.10f,.14f,.38f)
     };
-    private static readonly string[] labels = { "旅行回忆电视", "生日礼物", "摸摸西施狗", "衣橱" };
+    private static readonly string[] labels = { "旅行回忆电视", "生日礼物", "摸摸小狗", "衣橱" };
     private float phase;
     private float stride;
     private double lastTick;
@@ -102,7 +103,16 @@ internal sealed partial class Game : Form
             pixels.InterpolationMode = InterpolationMode.NearestNeighbor;
             pixels.PixelOffsetMode = PixelOffsetMode.Half;
             pixels.DrawImageUnscaled(inGamingRoom ? gamingRoom : room, 0, 0);
-            if(inGamingRoom) DrawGamingBadges(pixels);
+            if (inGamingRoom) DrawGamingBadges(pixels);
+            else
+            {
+                var spot = hotspots[2];
+                int center = (int)Math.Round((spot.X + spot.Width / 2) * GridWidth);
+                int feet = (int)Math.Round(spot.Bottom * GridHeight) - 3;
+                using (var shadow = new SolidBrush(Color.FromArgb(90, 83, 40, 26)))
+                    pixels.FillEllipse(shadow, center - 64, feet - 18, 116, 23);
+                pixels.DrawImageUnscaled(dog, center - dog.Width / 2, feet - dog.Height);
+            }
             var first = active.Position.Y < Other.Position.Y ? active : Other;
             DrawResident(pixels, first);
             DrawResident(pixels, first == me ? yao : me);
@@ -276,7 +286,15 @@ internal sealed partial class Game : Form
                 panel.Controls.Add(unwrap);
                 panel.AcceptButton = unwrap;
             }
-            else message.Text = "它摇了摇尾巴，往你手心里蹭了蹭。";
+            else
+            {
+                panel.Controls.Add(new PictureBox {
+                    Image = dog, SizeMode = PictureBoxSizeMode.Zoom, Bounds = new Rectangle(17, 23, 138, 93)
+                });
+                message.Bounds = new Rectangle(172, 34, 252, 62);
+                message.TextAlign = ContentAlignment.MiddleLeft;
+                message.Text = "它摇了摇尾巴，往你手心里蹭了蹭。";
+            }
             panel.ShowDialog(this);
         }
     }
@@ -291,6 +309,7 @@ internal sealed partial class Game : Form
     private bool SelfTest()
     {
         if (room.Width != GridWidth || room.Height != GridHeight || map.Width < 100) return false;
+        if (dog.Width > hotspots[2].Width * GridWidth || dog.Height > hotspots[2].Height * GridHeight) return false;
         if (me.Outfits.Count < 6 || yao.Outfits.Count < 21 || me.Worn == null || yao.Worn == null) return false;
         foreach (var outfit in yao.Outfits)
             foreach (var image in outfit.Views) if (image.Height != 177) return false;
@@ -335,6 +354,7 @@ internal sealed partial class Game : Form
             room.Dispose();
             gamingRoom.Dispose();
             map.Dispose();
+            dog.Dispose();
             heading.Dispose();
             normal.Dispose();
         }

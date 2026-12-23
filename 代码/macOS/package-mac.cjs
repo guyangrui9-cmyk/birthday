@@ -38,6 +38,7 @@ const images = {
   'room.png': ['房间', 'room-door-game.png'],
   'gaming-room.png': ['房间', 'gaming-room-game.png'],
   'map.png': ['房间', 'map-game.png'],
+  'dog.png': ['人物', '小狗', 'dog-game.png'],
 };
 for (const [file, segments] of Object.entries(images)) {
   zip.addFile(resources + 'assets/' + file, fs.readFileSync(path.join(assets, ...segments)));

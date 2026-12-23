@@ -10,6 +10,7 @@ function loadImage(file) {
 }
 const livingBackground = loadImage('room.png');
 const gamingBackground = loadImage('gaming-room.png');
+const dog = loadImage('dog.png');
 let background = livingBackground;
 let inGamingRoom = false;
 function resident(name, storageKey, files, x, defaultId) {
@@ -134,7 +135,7 @@ const objects = {
   wardrobe: { label: '衣橱', x: .79, y: .52 },
   map: { label: '旅行回忆电视', x: .53, y: .52 },
   gift: { label: '生日礼物', x: .675, y: .74 },
-  dog: { label: '摸摸西施狗', x: .43, y: .765 },
+  dog: { label: '摸摸小狗', x: .43, y: .765 },
 };
 const obstacles = [
   [.045, .535, .23, .94], [.70, .68, .91, .91],
@@ -188,7 +189,7 @@ function interact(id = nearestObject()) {
       content.innerHTML = '<span class="gift-icon" aria-hidden="true">🎂</span><p>生日快乐！愿我们再一起去很多很多地方。</p>';
     });
   } else {
-    content.innerHTML = '<p>它摇了摇尾巴，往你手心里蹭了蹭。</p>';
+    content.innerHTML = '<div class="pet-greeting"><img src="assets/dog.png" alt="蓬松的白色小狗"><p>它摇了摇尾巴，往你手心里蹭了蹭。</p></div>';
   }
   dialog.showModal();
 }
@@ -262,6 +263,17 @@ function tick(now) {
   else walkingTime += seconds * 8;
   if (background.naturalWidth) {
     pixels.drawImage(background, 0, 0);
+    if (!inGamingRoom && dog.naturalWidth) {
+      const center = Math.round(canvas.width * .425);
+      const feet = Math.round(canvas.height * .91) - 3;
+      pixels.save();
+      pixels.fillStyle = 'rgba(83,40,26,.35)';
+      pixels.beginPath();
+      pixels.ellipse(center - 6, feet - 6.5, 58, 11.5, 0, 0, Math.PI * 2);
+      pixels.fill();
+      pixels.drawImage(dog, center - dog.width / 2, feet - dog.height);
+      pixels.restore();
+    }
     const behind = position.y < other().position.y;
     if (behind) drawResident(active, stride);
     drawResident(other(), 0);
