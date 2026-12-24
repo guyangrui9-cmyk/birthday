@@ -9,7 +9,7 @@ using System.Reflection;
 using System.Windows.Forms;
 
 // Map coordinates are fractions of an equirectangular world, independent of zoom and window size.
-internal sealed class TravelJournal : Form
+internal sealed partial class TravelJournal : Form
 {
     private static readonly Color Paper = Color.FromArgb(255, 241, 211);
     private static readonly Color Ink = Color.FromArgb(66, 40, 32);
@@ -27,7 +27,9 @@ internal sealed class TravelJournal : Form
         internal Surface() { DoubleBuffered = ResizeRedraw = true; }
     }
     private readonly Surface surface = new Surface();
-    private readonly Bitmap world;
+    private readonly Bitmap world, east;
+    private bool focused = true;
+    private static readonly PointF TripCenter = new PointF(296.7f/360,58.45f/180);
     private readonly string root;
     private readonly List<Place> stops = new List<Place>();
     private readonly Dictionary<RectangleF,Place> tags = new Dictionary<RectangleF,Place>();
@@ -38,12 +40,12 @@ internal sealed class TravelJournal : Form
     private float scale = 1;
     private Place current;
     private int index;
-    private Bitmap photo;
     private readonly Label counter = new Label { TextAlign = ContentAlignment.MiddleCenter, Width = 106, Height = 36 };
 
     private sealed class Place
     {
         public string Name, Folder;
+        public bool Featured;
         public PointF At;
         public List<string> Photos = new List<string>();
         public string Label { get { return Name + "  ·  " + Photos.Count + " 张"; } }
@@ -55,6 +57,8 @@ internal sealed class TravelJournal : Form
     internal TravelJournal(Bitmap map, string library)
     {
         world = map;
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("east.png"))
+        using (var img = Image.FromStream(stream)) east = new Bitmap(img);
         root = library;
         Text = "世界旅行地图";
         StartPosition = FormStartPosition.CenterParent;
@@ -69,28 +73,31 @@ internal sealed class TravelJournal : Form
         Resize += delegate { Arrange(); };
         surface.Paint += PaintSurface;
         surface.MouseDown += delegate(object sender, MouseEventArgs e) {
-            if (current != null || e.Button != MouseButtons.Left) return;
-            down = e.Location; dragCenter = center; moved = false; surface.Capture = true;
+            if (e.Button != MouseButtons.Left) return;
+            if (current != null) { StartSlide(e.Location); return; }
+            down = e.Location; moved = false; surface.Capture = true;
         };
         surface.MouseMove += delegate(object sender, MouseEventArgs e) {
-            if (current != null) return;
+            if (current != null) { DragSlide(e.Location); return; }
             if (surface.Capture && e.Button == MouseButtons.Left)
             {
                 int dx = down.X - e.X, dy = down.Y - e.Y;
                 if (!moved && Math.Abs(dx) + Math.Abs(dy) < 5) return;
-                moved = true;
                 RectangleF r = MapRect();
+                if (!moved) dragCenter = center;
+                moved = true; focused = false;
                 center = new PointF(dragCenter.X + dx / r.Width, dragCenter.Y + dy / r.Height);
                 surface.Cursor = Cursors.SizeAll; surface.Invalidate();
             }
             else surface.Cursor = Hit(e.Location) == null ? Cursors.Cross : Cursors.Hand;
         };
         surface.MouseUp += delegate(object sender, MouseEventArgs e) {
-            if (e.Button != MouseButtons.Left || current != null) return;
+            if (e.Button != MouseButtons.Left) return;
+            if (current != null) { EndSlide(e.Location); return; }
             surface.Capture = false;
             if (moved) return;
             var hit = Hit(e.Location);
-            if (hit != null) { Album(hit); return; }
+            if (hit != null) { if (Grouped() && hit.Featured) FocusTrips(); else Album(hit); return; }
             RectangleF r = MapRect();
             if (r.Contains(e.Location)) Pick(new PointF((e.X - r.X) / r.Width, (e.Y - r.Y) / r.Height));
         };
@@ -98,6 +105,7 @@ internal sealed class TravelJournal : Form
             Point p = surface.PointToClient(PointToScreen(e.Location));
             if (current == null && surface.ClientRectangle.Contains(p)) Zoom(e.Delta > 0 ? 1.4f : 1/1.4f, p);
         };
+        InitAnimation();
         LoadPlaces();
         Board();
     }
@@ -106,6 +114,7 @@ internal sealed class TravelJournal : Form
     {
         tools.Location = new Point(ClientSize.Width - tools.PreferredSize.Width - 14, 11);
         title.Bounds = new Rectangle(19, 6, Math.Max(1, tools.Left - 26), 50);
+        if (current == null) title.Text = title.Width<170 ? "旅行足迹" : "我们的旅行足迹";
         surface.Bounds = new Rectangle(16, 64, ClientSize.Width - 32, ClientSize.Height - 136);
         strip.Bounds = new Rectangle(13, ClientSize.Height - 64, ClientSize.Width - 26, 61);
     }
@@ -127,34 +136,39 @@ internal sealed class TravelJournal : Form
         strip.Controls.Remove(counter);
         foreach (var bar in new[] { tools, strip })
             while (bar.Controls.Count != 0) bar.Controls[0].Dispose();
-        if (photo != null) { photo.Dispose(); photo = null; }
+        ReleaseCards();
         surface.Invalidate();
     }
 
     private void Board()
     {
         current = null; ResetLayout();
-        title.Text = "我们的旅行足迹";
         surface.BackColor = Ocean; surface.Cursor = Cursors.Cross;
         ActionButton(tools,"−",delegate { Zoom(.5f, Midpoint()); });
         ActionButton(tools,"＋",delegate { Zoom(2f, Midpoint()); });
-        ActionButton(tools,"看全图",delegate { scale = 1; surface.Invalidate(); });
-        ActionButton(tools,stops.Count == 0 ? "＋ 添加第一站" : "＋ 添加地点",delegate { Pick(null); },true);
+        ActionButton(tools,"看全图",delegate { focused = false; center = Middle; scale = 1; surface.Invalidate(); });
+        ActionButton(tools,"看足迹",FocusTrips,true);
+        ActionButton(tools,"＋ 添加地点",delegate { Pick(null); });
         ActionButton(tools,"返回小屋",Close);
-        if (stops.Count == 0)
-            strip.Controls.Add(new Label { Text = "搜索城市，或点地图留下第一枚图钉。滚轮缩放，拖动地图。", AutoSize = true, Padding = new Padding(5,12,0,0) });
         foreach (Place p in stops)
         {
             var place = p;
-            ActionButton(strip,p.Label,delegate { Album(place); });
+            ActionButton(strip,p.Label,delegate { Album(place); }).Padding = new Padding(2,5,2,5);
         }
         Arrange();
     }
 
     private Point Midpoint() { return new Point(surface.Width/2, surface.Height/2); }
     private static float Clamp(float x, float half) { return Math.Max(half, Math.Min(1-half, x)); }
+    private void FocusTrips() { focused = true; surface.Invalidate(); }
     private RectangleF MapRect()
     {
+        if (focused)
+        {
+            center = TripCenter;
+            float width = Math.Min(surface.Width / 14f, surface.Height / 8.25f) * 360;
+            scale = Math.Min(32, width / Math.Max(1, Math.Min(surface.Width, surface.Height*2)));
+        }
         float w = Math.Max(2, Math.Min(surface.Width, 2*surface.Height) * scale), h = w/2;
         center = new PointF(Clamp(center.X, Math.Min(.5f,surface.Width/(2*w))),
                             Clamp(center.Y, Math.Min(.5f,surface.Height/(2*h))));
@@ -162,7 +176,7 @@ internal sealed class TravelJournal : Form
     }
     private void Zoom(float factor, Point focus)
     {
-        var r = MapRect();
+        var r = MapRect(); focused = false;
         float next = Math.Max(1,Math.Min(32,scale*factor));
         center.X += (focus.X - surface.Width/2f) * (1-scale/next) / r.Width;
         center.Y += (focus.Y - surface.Height/2f) * (1-scale/next) / r.Height;
@@ -174,42 +188,52 @@ internal sealed class TravelJournal : Form
         return new PointF(r.Left + at.X*r.Width, r.Top + at.Y*r.Height);
     }
 
+    private bool Grouped() { return !focused && scale < 7; }
+    private PointF Pin(Place stop, RectangleF r)
+    {
+        return ScreenPoint(Grouped() && stop.Featured ? TripCenter : stop.At, r);
+    }
+
+    // Keep the tips at their true coordinates even when the two pin heads would touch.
+    private float Lean(Place stop,RectangleF r)
+    {
+        if (!stop.Featured || Grouped()) return 0;
+        int side = stop.Name=="泰州" ? 1 : stop.Name=="扬州" ? -1 : 0;
+        return side * Math.Max(0, (29-r.Width*(.833056f-.831750f))/2);
+    }
+
     private Place Hit(Point point)
     {
         RectangleF r = MapRect();
-        var pinHit = stops.LastOrDefault(stop => {
-            var pin = ScreenPoint(stop.At,r);
-            return Math.Abs(pin.X - point.X) <= 14 && Math.Abs(pin.Y - 12 - point.Y) <= 16;
-        });
-        return pinHit ?? tags.FirstOrDefault(t=>t.Key.Contains(point)).Value;
+        var tag = tags.FirstOrDefault(t=>t.Key.Contains(point)).Value;
+        if (tag != null) return tag;
+        Place best = null;
+        float nearest = 360;
+        foreach (var stop in stops)
+        {
+            var pin = Pin(stop,r);
+            float x = pin.X + Lean(stop,r) - point.X, y = pin.Y - point.Y - 13;
+            if (x*x + y*y < nearest) { best = stop; nearest = x*x + y*y; }
+        }
+        return best;
     }
 
     private void PaintSurface(object sender, PaintEventArgs e)
     {
         var g = e.Graphics;
         g.InterpolationMode = InterpolationMode.HighQualityBilinear;
-        if (current != null)
-        {
-            if (photo == null)
-                TextRenderer.DrawText(g, current.Photos.Count == 0 ? "添加照片，收藏这一站的回忆" : "照片暂时无法打开",
-                    body, surface.ClientRectangle, Paper, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            else
-            {
-                float k = Math.Min((surface.Width-16f)/photo.Width,(surface.Height-16f)/photo.Height);
-                float w = photo.Width*k, h = photo.Height*k;
-                g.DrawImage(photo,(surface.Width-w)/2,(surface.Height-h)/2,w,h);
-            }
-            return;
-        }
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        if (current != null) { PaintAlbum(g); return; }
         RectangleF r = MapRect();
         var visible = RectangleF.Intersect(r, surface.ClientRectangle);
-        g.DrawImage(world,visible,new RectangleF((visible.X-r.X)/r.Width*world.Width,(visible.Y-r.Y)/r.Height*world.Height,
-            visible.Width/r.Width*world.Width,visible.Height/r.Height*world.Height),GraphicsUnit.Pixel);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        // Use a more detailed sheet only when it covers the entire viewport.
+        var sheet = new RectangleF(r.X+r.Width*278/360,r.Y+r.Height*48/180,r.Width*38/360,r.Height*22/180);
+        var image = world; var rect = r;
+        if (sheet.Contains(visible)) { image = east; rect = sheet; }
+        g.DrawImage(image,visible,new RectangleF((visible.X-rect.X)/rect.Width*image.Width,(visible.Y-rect.Y)/rect.Height*image.Height,
+            visible.Width/rect.Width*image.Width,visible.Height/rect.Height*image.Height),GraphicsUnit.Pixel);
         using(var brush = new SolidBrush(Color.FromArgb(148, Ink)))
-        using(var paper = new SolidBrush(Paper))
-        using(var red = new SolidBrush(Wine))
-        using(var thread = new Pen(Wine,2) { DashStyle = DashStyle.Dash })
+        using(var thread = new Pen(Color.FromArgb(160,Wine),1.6f) { DashStyle = DashStyle.Dash })
         {
             if (scale < 3)
                 foreach(var label in new[] { "北 美 洲", "南 美 洲", "欧 洲", "非 洲", "亚 洲", "大 洋 洲", "南 极 洲" }
@@ -220,39 +244,68 @@ internal sealed class TravelJournal : Form
                     var size = g.MeasureString(label.name,small);
                     g.DrawString(label.name,small,brush,pos.X-size.Width/2,pos.Y-size.Height/2);
                 }
-            var pins = stops.Select(p=>ScreenPoint(p.At,r)).ToArray();
-            // Split the shortest route at the antimeridian instead of drawing across the entire map.
-            for(int i=1;i<pins.Length;i++)
+            var route = stops.Where(p=>!p.Featured).Select(p=>ScreenPoint(p.At,r)).ToArray();
+            for(int i=1;i<route.Length;i++)
             {
-                var a = pins[i-1]; var b = pins[i];
+                var a = route[i-1]; var b = route[i];
                 if (Math.Abs(a.X-b.X) <= r.Width/2) g.DrawLine(thread,a,b);
                 else
                 {
                     var west = a.X < b.X ? a : b;
-                    var east = a.X < b.X ? b : a;
-                    float span = (r.Right-east.X) + (west.X-r.Left);
-                    float y = span > 0 ? east.Y + (west.Y-east.Y)*(r.Right-east.X)/span : east.Y;
-                    g.DrawLine(thread,east,new PointF(r.Right,y));
+                    var eastEnd = a.X < b.X ? b : a;
+                    float span = (r.Right-eastEnd.X) + (west.X-r.Left);
+                    float y = span > 0 ? eastEnd.Y + (west.Y-eastEnd.Y)*(r.Right-eastEnd.X)/span : eastEnd.Y;
+                    g.DrawLine(thread,eastEnd,new PointF(r.Right,y));
                     g.DrawLine(thread,new PointF(r.Left,y),west);
                 }
             }
-            tags.Clear();
+        }
+        DrawStops(g,r);
+    }
+
+    private void DrawStops(Graphics g,RectangleF r)
+    {
+        tags.Clear();
+        bool cluster = Grouped();
+        var list = stops.Where((p,i)=>!cluster || !p.Featured || i==0).ToArray();
+        var pins = list.Select(s=>Pin(s,r)).ToArray();
+        using(var red = new SolidBrush(Color.FromArgb(222,48,49)))
+        using(var paper = new SolidBrush(Color.FromArgb(255,249,230)))
+        using(var text = new SolidBrush(Wine))
+        using(var shade = new SolidBrush(Color.FromArgb(55,Ink)))
+        using(var rim = new Pen(Color.FromArgb(255,250,228),2.7f))
+        {
             for(int i=0;i<pins.Length;i++)
             {
-                float x=pins[i].X,y=pins[i].Y;
-                if(x < -12 || y < 0 || x > surface.Width+12 || y > surface.Height+24) continue;
-                var name = stops[i].Name;
-                var w = g.MeasureString(name,small).Width + 14;
-                var tag = new RectangleF(Math.Max(0,Math.Min(surface.Width-w,x-w/2)), y<56?y+5:y-55,w,23);
-                if(tags.Keys.Any(tag.IntersectsWith)) continue;
-                tags[tag] = stops[i]; g.FillRectangle(paper,tag); g.DrawString(name,small,red,tag.X+7,tag.Y+3);
-            }
-            foreach(var p in pins)
-            {
-                float x=p.X,y=p.Y;
-                g.FillPolygon(red,new[]{new PointF(x,y+1),new PointF(x-9,y-13),new PointF(x+9,y-13)});
-                g.FillEllipse(red,x-11,y-27,22,22);
-                g.FillEllipse(paper,x-5,y-21,10,10);
+                float tip=pins[i].X,x=tip+Lean(list[i],r),y=pins[i].Y;
+                if(x < -12 || y < 0 || x > surface.Width+12 || y > surface.Height+28) continue;
+                string name = cluster && list[i].Featured ? stops.Count(s=>s.Featured)+" 站" : list[i].Name;
+                var size = g.MeasureString(name,small);
+                float w = size.Width + 19, h = size.Height + 7;
+                var left = new RectangleF(x-w-16,y-16-h/2,w,h);
+                var right = new RectangleF(x+16,y-16-h/2,w,h);
+                var above = new RectangleF(x-w/2,y-h-33,w,h);
+                var below = new RectangleF(x-w/2,y+5,w,h);
+                bool west = name=="扬州" || name=="武汉";
+                var options = west ? new[]{left,right,above,below} : new[]{right,left,above,below};
+                foreach (var tag in options)
+                {
+                    if(!surface.ClientRectangle.Contains(Rectangle.Ceiling(tag)) || tags.Keys.Any(tag.IntersectsWith) ||
+                       pins.Any(p=>tag.IntersectsWith(new RectangleF(p.X-12,p.Y-29,24,30)))) continue;
+                    tags[tag] = list[i];
+                    Round(g,shade,tag.X,tag.Y+2,w,h,6);
+                    Round(g,paper,tag.X,tag.Y,w,h,6);
+                    g.DrawString(name,small,text,tag.X+9,tag.Y+3);
+                    break;
+                }
+                g.FillEllipse(shade,tip-8,y-3,16,6);
+                using(var pin = new GraphicsPath())
+                {
+                    pin.AddArc(x-11,y-28,22,22,140,260);
+                    pin.AddLine(pin.GetLastPoint(),new PointF(tip,y)); pin.CloseFigure();
+                    g.DrawPath(rim,pin); g.FillPath(red,pin);
+                }
+                g.FillEllipse(paper,x-4.3f,y-21.3f,8.6f,8.6f);
             }
         }
     }
@@ -264,6 +317,13 @@ internal sealed class TravelJournal : Form
 
     private void LoadPlaces()
     {
+        using (var reader = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("cities.tsv")))
+        {
+            var rows = reader.ReadToEnd().Trim().Split('\n').Select(row=>row.TrimEnd().Split('\t'));
+            foreach(var c in rows.Where(row=>row.Length>5).OrderBy(row=>int.Parse(row[5],Inv)))
+                stops.Add(new Place { Featured=true, Name=c[0], At=new PointF(float.Parse(c[3],Inv),float.Parse(c[4],Inv)),
+                    Folder=Path.Combine(root,"stop-city-"+c[0]) });
+        }
         if (!Directory.Exists(root)) return;
         try
         {
@@ -274,8 +334,11 @@ internal sealed class TravelJournal : Form
                 string[] lines = File.ReadAllLines(file);
                 float x,y;
                 if (lines.Length < 3 || !Number(lines[1],out x) || !Number(lines[2],out y)) continue;
-                stops.Add(new Place { Name = lines[0], Folder = dir, At = new PointF(x,y),
-                    Photos = Directory.GetFiles(dir,"photo-*").OrderBy(f=>f,StringComparer.Ordinal).ToList() });
+                var existing = stops.Find(s=>s.Featured && s.Name==lines[0].TrimEnd('市') &&
+                    (s.Folder==dir || (!Directory.Exists(s.Folder) && Math.Abs(s.At.X-x)<.0015 && Math.Abs(s.At.Y-y)<.003)));
+                if (existing==null) { existing = new Place { Name=lines[0], At=new PointF(x,y) }; stops.Add(existing); }
+                existing.Folder=dir;
+                existing.Photos=Directory.GetFiles(dir,"photo-*").OrderBy(f=>f,StringComparer.Ordinal).ToList();
             }
         }
         catch (IOException) { StorageError(); }
@@ -308,7 +371,7 @@ internal sealed class TravelJournal : Form
             place = new Place { Name = name, At = point, Folder = dir };
             stops.Add(place);
         }
-        center = point;
+        if (!place.Featured) { center = point; focused = false; }
         Album(place);
     }
 
@@ -372,16 +435,17 @@ internal sealed class TravelJournal : Form
 
     private void Album(Place p)
     {
-        ResetLayout(); current = p; title.Text = p.Name;
-        surface.BackColor = Color.FromArgb(42,30,26); surface.Cursor = Cursors.Default;
+        var origin = Pin(p,MapRect());
+        ResetLayout(); current = p; title.Text = p.Name + "  ·  旅行相册";
+        surface.BackColor = Ocean; surface.Cursor = Cursors.Default;
         ActionButton(tools,"＋ 添加照片",ChoosePhotos,true);
         ActionButton(tools,"返回地图",Board);
         ActionButton(strip,"‹ 上一张",delegate { MovePhoto(-1); });
         strip.Controls.Add(counter);
         ActionButton(strip,"下一张 ›",delegate { MovePhoto(1); });
-        strip.Controls.Add(new Label { Text = "照片仅保存在这台电脑上", AutoSize = true, Padding = new Padding(12,11,0,0) });
+        strip.Controls.Add(new Label { Text = "照片仅保存在本机", AutoSize = true, Padding = new Padding(12,11,0,0) });
         Arrange();
-        index = 0; MovePhoto(0);
+        OpenCards(0,origin);
     }
 
     private static Bitmap ReadPhoto(string path)
@@ -397,7 +461,8 @@ internal sealed class TravelJournal : Form
                     var flip = new[] { 0,0,4,2,6,5,1,7,3 };
                     if (value > 1 && value < flip.Length) img.RotateFlip((RotateFlipType)flip[value]);
                 }
-                return new Bitmap(img);
+                float k = Math.Min(1, Math.Min(1920f / img.Width, 1440f / img.Height));
+                return new Bitmap(img,Math.Max(1,(int)(k*img.Width)),Math.Max(1,(int)(k*img.Height)));
             }
         }
         catch (IOException) { return null; }
@@ -405,20 +470,6 @@ internal sealed class TravelJournal : Form
         catch (ArgumentException) { return null; }
         catch (OutOfMemoryException) { return null; }
         catch (System.Runtime.InteropServices.ExternalException) { return null; }
-    }
-
-    private void MovePhoto(int delta)
-    {
-        if (photo != null) { photo.Dispose(); photo = null; }
-        int n = current.Photos.Count;
-        strip.Controls[0].Enabled = strip.Controls[2].Enabled = n > 1;
-        if (n > 0)
-        {
-            index = (index + n + delta) % n;
-            photo = ReadPhoto(current.Photos[index]);
-        }
-        counter.Text = n == 0 ? "暂无照片" : (index+1) + " / " + n;
-        surface.Invalidate();
     }
 
     private int Import(string[] files)
@@ -430,13 +481,16 @@ internal sealed class TravelJournal : Form
             string dest = Path.Combine(current.Folder, "photo-" + UniqueName() + Path.GetExtension(source));
             try
             {
+                if (!Directory.Exists(current.Folder)) Directory.CreateDirectory(current.Folder);
+                string meta = Path.Combine(current.Folder,"place.txt");
+                if (!File.Exists(meta)) File.WriteAllLines(meta,new[]{current.Name,current.At.X.ToString("R",Inv),current.At.Y.ToString("R",Inv)});
                 File.Copy(source,dest);
                 current.Photos.Add(dest);
             }
             catch (IOException) { continue; }
             catch (UnauthorizedAccessException) { continue; }
         }
-        if (current.Photos.Count > before) { index = before; MovePhoto(0); }
+        if (current.Photos.Count > before) OpenCards(before,new PointF(surface.Width/2f,surface.Height));
         return current.Photos.Count - before;
     }
 
@@ -465,11 +519,12 @@ internal sealed class TravelJournal : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
+        if (disposing && !IsDisposed)
         {
-            if (photo != null) photo.Dispose();
+            ReleaseCards(); motion.Dispose(); east.Dispose();
+            base.Dispose(true);
             counter.Dispose(); body.Dispose(); heading.Dispose(); small.Dispose();
         }
-        base.Dispose(disposing);
+        else base.Dispose(disposing);
     }
 }

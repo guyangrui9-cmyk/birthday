@@ -1,7 +1,7 @@
 // Coordinates are normalized longitude and inverted latitude on the local world map.
 const cities = window.cityIndex.trim().split(/\r?\n/).map(line => {
-  const [name, alias, country, x, y] = line.split('\t');
-  return { name, alias, country, x: +x, y: +y };
+  const [name, alias, country, x, y, order] = line.split('\t');
+  return { name, alias, country, x: +x, y: +y, order: Number(order) || 0 };
 });
 
 function travelStorage() {
@@ -25,12 +25,14 @@ function accessPlaces(db, save) {
 
 async function openTravel(dialog, title, content) {
   const session = new AbortController();
-  let db, stops, photoUrl, resize, back, turn;
+  let db, stops, resize, back, turn, clearCards;
+  const tripX = 296.7/360, tripY = 58.45/180;
+  let focused = true;
   let scale = 1, cx = .5, cy = .5;
   const release = () => {
     resize?.disconnect();
-    if (photoUrl) URL.revokeObjectURL(photoUrl);
-    photoUrl = null;
+    clearCards?.();
+    clearCards = null;
     turn = null;
   };
   dialog.addEventListener('close', () => {
@@ -80,8 +82,12 @@ async function openTravel(dialog, title, content) {
     image.src = 'assets/map.png';
     image.alt = '世界地图';
     image.draggable = false;
+    const east = node('img', plane);
+    east.alt = '旅行足迹局部地图';
+    east.src = 'assets/east.png';
+    east.draggable = false;
+    Object.assign(east.style,{ position:'absolute', left:278/3.6+'%', top:48/1.8+'%', width:38/3.6+'%', height:22/1.8+'%' });
     const citiesBar = node('div', content, '', 'place-strip');
-    if (!stops.length) citiesBar.textContent = '搜索城市，或点地图留下第一枚图钉。滚轮缩放，拖动地图。';
     const thread = node('canvas', plane);
     const labels = [
       ['北 美 洲', .211, .226], ['南 美 洲', .337, .561], ['欧 洲', .538, .213],
@@ -91,8 +97,16 @@ async function openTravel(dialog, title, content) {
       const label = node('span', plane, text, 'continent');
       Object.assign(label.style, { left: x*100+'%', top: y*100+'%' });
     }
+    let grouped;
+    const pins = [];
+    const home = () => { focused=true; draw(); };
     for (const stop of stops) {
-      const pin = button(plane, '', () => album(stop), 'map-pin');
+      const pin = button(plane, '', () => {
+        if (grouped && stop.order) { home(); return; }
+        const rect=view.getBoundingClientRect(), pt=pin.getBoundingClientRect();
+        album(stop,0,[pt.x+pt.width/2-rect.x-rect.width/2,pt.bottom-rect.y-rect.height/2]);
+      }, 'map-pin');
+      pins.push(pin);
       pin.setAttribute('aria-label', stop.name);
       pin.title = stop.name;
       node('span', pin, stop.name);
@@ -103,6 +117,11 @@ async function openTravel(dialog, title, content) {
     let w, h, drag;
     function draw() {
       const vw = view.clientWidth, vh = view.clientHeight;
+      if (!vw || !vh) return;
+      if (focused) {
+        cx=tripX; cy=tripY;
+        scale=Math.min(32,Math.min(vw/14,vh/8.25)*360/Math.min(vw,2*vh));
+      }
       w = Math.min(vw, vh * 2) * scale;
       if (!w) return;
       h = w / 2;
@@ -112,13 +131,34 @@ async function openTravel(dialog, title, content) {
       const left = vw/2 - cx*w, top = vh/2 - cy*h;
       Object.assign(plane.style, { width: w+'px', height: h+'px', left: left+'px', top: top+'px' });
       plane.classList.toggle('zoomed', scale >= 3);
+      const detailed = left+w*278/360<=0 && top+h*48/180<=0 && left+w*316/360>=vw && top+h*70/180>=vh;
+      image.style.display=detailed ? 'none' : 'block';
+      east.style.display=detailed ? 'block' : 'none';
+      grouped = !focused && scale < 7;
+      pins.forEach((pin,i) => {
+        const stop=stops[i], groupedPin=grouped && stop.order;
+        pin.hidden=!!(groupedPin && i);
+        if(pin.hidden) return;
+        const label=groupedPin ? stops.filter(s=>s.order).length+' 站' : stop.name;
+        pin.title=label;
+        pin.setAttribute('aria-label',label);
+        pin.firstChild.textContent=label;
+        // Tilt close pins outwards while keeping each tip on the city.
+        const side=stop.name==='泰州'?1:stop.name==='扬州'?-1:0;
+        const lean=stop.order && !grouped ? side*Math.max(0,(29-w*(.833056-.831750))/2) : 0;
+        pin.style.setProperty('--lean',lean+'px');
+        pin.style.setProperty('--turn',Math.asin(lean/16)+'rad');
+        pin.style.left=(groupedPin?tripX:stop.x)*100+'%';
+        pin.style.top=(groupedPin?tripY:stop.y)*100+'%';
+      });
       thread.width = vw;
       thread.height = vh;
       Object.assign(thread.style, { left: -left+'px', top: -top+'px' });
       const pen = thread.getContext('2d');
       pen.strokeStyle = '#7d2f2e'; pen.lineWidth = 2; pen.setLineDash([5, 4]);
-      stops.forEach((p, i) => {
-        const previous = stops[i-1];
+      const route=stops.filter(p=>!p.order);
+      route.forEach((p, i) => {
+        const previous = route[i-1];
         const dx = p.x - previous?.x;
         if (!i) pen.moveTo(left + p.x*w, top + p.y*h);
         else {
@@ -133,15 +173,28 @@ async function openTravel(dialog, title, content) {
         }
       });
       pen.stroke();
-      const occupied = [];
-      for (const tag of plane.querySelectorAll('.map-pin span')) {
-        tag.hidden = false;
-        const rect = tag.getBoundingClientRect();
-        tag.hidden = occupied.some(r => rect.left < r.right && rect.right > r.left && rect.top < r.bottom && rect.bottom > r.top);
-        if (!tag.hidden) occupied.push(rect);
+      const visiblePins=pins.filter(p=>!p.hidden);
+      const occupied=visiblePins.map(p=>p.getBoundingClientRect());
+      const bounds=view.getBoundingClientRect();
+      for (const pin of visiblePins) {
+        const tag=pin.firstChild;
+        tag.hidden=false;
+        const options=['扬州','武汉'].includes(tag.textContent)?['left','right']:['right','left'];
+        let placed=false;
+        for (const side of [...options,'above','below']) {
+          tag.className=side;
+          const rect=tag.getBoundingClientRect();
+          if (rect.left<bounds.left || rect.right>bounds.right || rect.top<bounds.top || rect.bottom>bounds.bottom) continue;
+          if (occupied.some(r=>rect.left<r.right && rect.right>r.left && rect.top<r.bottom && rect.bottom>r.top)) continue;
+          occupied.push(rect);
+          placed=true;
+          break;
+        }
+        tag.hidden=!placed;
       }
     }
     function zoom(factor, dx = 0, dy = 0) {
+      focused=false;
       const next = Math.max(1, Math.min(32, scale*factor));
       cx += dx * (1 - scale/next) / w;
       cy += dy * (1 - scale/next) / h;
@@ -150,8 +203,9 @@ async function openTravel(dialog, title, content) {
     }
     button(tools, '−', () => zoom(.5));
     button(tools, '＋', () => zoom(2));
-    button(tools, '看全图', () => { scale = 1; draw(); });
-    button(tools, stops.length ? '＋ 添加地点' : '＋ 添加第一站', () => findPlace(null), 'primary');
+    button(tools, '看全图', () => { focused=false; scale=1; cx=cy=.5; draw(); });
+    button(tools, '看足迹', home, 'primary');
+    button(tools, '＋ 添加地点', () => findPlace(null));
     view.onwheel = e => {
       e.preventDefault();
       const r = view.getBoundingClientRect();
@@ -166,7 +220,7 @@ async function openTravel(dialog, title, content) {
       if (drag?.id !== e.pointerId) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (Math.abs(dx)+Math.abs(dy) < 5 && !drag.moved) return;
-      drag.moved = true;
+      drag.moved = true; focused=false;
       cx = drag.cx - dx/w; cy = drag.cy - dy/h; draw();
     };
     view.onpointerup = e => {
@@ -204,7 +258,10 @@ async function openTravel(dialog, title, content) {
           stop.id = await accessPlaces(db, stop);
           stops.push(stop);
         }
-        if (!session.signal.aborted && panel.isConnected) { cx = x; cy = y; album(stop); }
+        if (!session.signal.aborted && panel.isConnected) {
+          if(!stop.order){ focused=false; cx=x; cy=y; }
+          album(stop);
+        }
       } catch { status.textContent = '无法保存地点，请检查本地存储空间。'; }
       finally { saving = false; }
     }
@@ -226,8 +283,8 @@ async function openTravel(dialog, title, content) {
     input.focus();
   }
 
-  function album(stop, start = 0) {
-    const tools = layout(stop.name, board);
+  function album(stop, start = 0, origin) {
+    const tools = layout(stop.name+'  ·  旅行相册', board);
     const picker = node('input', tools);
     picker.type = 'file';
     picker.hidden = true;
@@ -242,23 +299,115 @@ async function openTravel(dialog, title, content) {
     button(nav, '‹ 上一张', () => turn(-1)).disabled = count < 2;
     const page = node('span', nav);
     button(nav, '下一张 ›', () => turn(1)).disabled = count < 2;
-    const status = node('small', nav, '照片仅保存在这台电脑上');
-    turn = delta => {
-      if (!count) {
-        frame.textContent = '添加照片，收藏这一站的回忆';
-        page.textContent = '暂无照片';
-        return;
-      }
-      at = (at + delta + count) % count;
-      if (photoUrl) URL.revokeObjectURL(photoUrl);
-      photoUrl = URL.createObjectURL(stop.photos[at]);
-      frame.replaceChildren();
-      const photo = node('img', frame);
-      photo.alt = stop.name + ' 第 ' + (at+1) + ' 张照片';
-      photo.src = photoUrl;
-      page.textContent = (at+1) + ' / ' + count;
+    const status = node('small', nav, (count>1?'左右拖动翻页  ·  ':'')+'照片仅保存在本机');
+    const deck=node('div',frame,'','album-deck');
+    const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const [x,y]=origin || [0,frame.clientHeight*.38];
+    const open = reduce ? null : deck.animate([
+      {transform:'translate('+x+'px,'+y+'px) scale(.14) rotate(-10deg)',opacity:.2},
+      {transform:'translate(0,0) scale(1) rotate(0)',opacity:1}
+    ], {duration:455,easing:'cubic-bezier(.18,.8,.23,1)'});
+    const visible=new Map();
+    let drag, shift=0, animation, target=0;
+    clearCards=()=>{
+      cancelAnimationFrame(animation);
+      open?.cancel();
+      for(const card of visible.values()) URL.revokeObjectURL(card.url);
     };
-    turn(0);
+    function drawCards() {
+      const active=new Set();
+      const side=count>1 ? 1 : 0;
+      for(let slot=-side;slot<=side;slot++) {
+        const i=(at+slot+count)%count;
+        const key=count===2 ? slot+':'+i : i;
+        active.add(key);
+        let card=visible.get(key);
+        if(!card) {
+          const wrap=node('figure',deck,'','album-print');
+          const photo=node('img',wrap);
+          photo.draggable=false;
+          photo.alt=stop.name+' 第 '+(i+1)+' 张照片';
+          const url=URL.createObjectURL(stop.photos[i]);
+          photo.src=url;
+          node('figcaption',wrap,stop.name+'　·　'+String(i+1).padStart(2,'0'));
+          card={wrap,url};
+          visible.set(key,card);
+        }
+        card.slot=slot;
+        card.wrap.setAttribute('aria-hidden',String(slot!==0));
+      }
+      for(const [key,card] of visible) if(!active.has(key)) {
+        card.wrap.remove();
+        URL.revokeObjectURL(card.url);
+        visible.delete(key);
+      }
+      page.textContent=(at+1)+' / '+count;
+      position(0);
+    }
+    function position(value) {
+      shift=value;
+      for(const {wrap,slot} of visible.values()) {
+        const distance=slot+value, depth=Math.min(1,Math.abs(distance));
+        wrap.style.transform='translate(calc('+distance*39+'cqw + '+distance*42.5+'%),'+depth*16+'px) rotate('+distance*6+'deg) scale('+(1-depth*.15)+')';
+        wrap.style.zIndex=depth<=.5 ? 2 : 1;
+        wrap.style.opacity=1-depth*.5;
+      }
+    }
+    function finish() {
+      cancelAnimationFrame(animation);
+      animation=null;
+      at=(at-target+count)%count;
+      target=0;
+      drawCards();
+    }
+    function settle(direction) {
+      if (animation) finish();
+      target=direction;
+      if (reduce) { finish(); return; }
+      const start=performance.now(), from=shift;
+      const tick=now=>{
+        const t=Math.max(0,Math.min(1,(now-start)/325));
+        if(t===1) {finish();return;}
+        position(target+(from-target)*(1-t)**3);
+        animation=requestAnimationFrame(tick);
+      };
+      animation=requestAnimationFrame(tick);
+    }
+    if (!count) {
+      page.textContent='暂无照片';
+      const empty=button(deck,'',()=>{if(!add.disabled) picker.click();},'postcard');
+      node('i',empty,'','landscape');
+      node('strong',empty,stop.name);
+      node('span',empty,'把这一站的回忆放进相册');
+      node('b',empty,'＋ 添加照片');
+    } else {
+      drawCards();
+      if(count>1) {
+        frame.classList.add('can-slide');
+        turn=delta=>{ if(!drag) {open?.finish(); settle(-delta);} };
+        frame.onpointerdown=e=>{
+          if(e.button!==0 || drag) return;
+          open?.finish();
+          if(animation) finish();
+          drag={ id:e.pointerId, x:e.clientX, y:e.clientY, side:[...visible.values()].find(c=>c.wrap.contains(e.target))?.slot };
+          frame.setPointerCapture(e.pointerId);
+        };
+        frame.onpointermove=e=>{
+          if(drag?.id===e.pointerId)
+            position(Math.max(-1,Math.min(1,(e.clientX-drag.x)/(.79*frame.clientWidth))));
+        };
+        frame.onpointerup=e=>{
+          if(drag?.id!==e.pointerId) return;
+          const dx=e.clientX-drag.x, dy=e.clientY-drag.y, side=drag.side;
+          drag=null;
+          if(Math.abs(dx)<5 && Math.abs(dy)<6 && side) turn(side);
+          else settle(Math.abs(dx)>Math.min(70,frame.clientWidth*.12) ? Math.sign(dx) : 0);
+        };
+        frame.onlostpointercapture=e=>{
+          if(drag?.id===e.pointerId){drag=null;settle(0);}
+        };
+      }
+    }
     add.focus({ preventScroll: true });
     picker.onchange = async () => {
       add.disabled = true;
@@ -275,7 +424,7 @@ async function openTravel(dialog, title, content) {
         }
         if (photos.length) {
           const updated = { ...stop, photos: stop.photos.concat(photos) };
-          await accessPlaces(db, updated);
+          stop.id=await accessPlaces(db, updated);
           stop.photos = updated.photos;
         }
         if (!session.signal.aborted && frame.isConnected) {
@@ -291,7 +440,13 @@ async function openTravel(dialog, title, content) {
   try {
     db = await travelStorage();
     if (session.signal.aborted) { db.close(); return; }
-    stops = await accessPlaces(db);
+    const saved = await accessPlaces(db);
+    const featured = cities.filter(c=>c.order).sort((a,b)=>a.order-b.order);
+    stops=featured.map(({name,x,y,order})=>{
+      const index=saved.findIndex(s=>s.name.replace(/市$/,'')===name && Math.abs(s.x-x)<.0015 && Math.abs(s.y-y)<.003);
+      const place=index<0 ? {photos:[]} : saved.splice(index,1)[0];
+      return {...place, name, x, y, order};
+    }).concat(saved);
     if (!session.signal.aborted) board();
   } catch {
     if (!session.signal.aborted) content.textContent = '无法打开旅行相册，请检查本地存储权限。';

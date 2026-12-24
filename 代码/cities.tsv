@@ -29,7 +29,7 @@
 金沙萨	Kinshasa	CD	0.542536	0.524043
 波哥大	Bogota	CO	0.294208	0.474454
 深圳	Shenzhen	CN	0.817000	0.374698
-武汉	Wuhan	CN	0.817411	0.330100
+武汉	Wuhan	CN	0.817411	0.330100	4
 香港	Hong Kong	HK	0.817175	0.376073
 天津	Tianjin	CN	0.825550	0.282600
 金奈	Chennai	IN	0.722995	0.427267
@@ -149,7 +149,7 @@
 费萨拉巴德	Faisalabad	PK	0.703078	0.325489
 明尼阿波利斯	Minneapolis	US	0.240962	0.250100
 福州	Fuzhou	CN	0.831384	0.355100
-长沙	Changsha	CN	0.813800	0.343323
+长沙	Changsha	CN	0.813800	0.343323	5
 达喀尔	Dakar	SN	0.451458	0.418235
 伊兹密尔	Izmir	TR	0.575416	0.286455
 湘潭	Xiangtan	CN	0.813611	0.345275
@@ -200,7 +200,7 @@
 烟台	Yantai	CN	0.837217	0.291487
 棉兰	Medan	ID	0.774022	0.480100
 圣克鲁斯	Santa Cruz	BO	0.324367	0.598622
-徐州	Xuzhou	CN	0.825495	0.309545
+徐州	Xuzhou	CN	0.825495	0.309545	2
 临沂	Linyi	CN	0.828689	0.305100
 马拉开波	Maracaibo	VE	0.300939	0.440378
 科威特城	Kuwait City	KW	0.633268	0.336824
@@ -839,7 +839,7 @@
 常平镇	Changping	CN	0.822762	0.276529
 库尔勒	Korla	CN	0.739306	0.268167
 帕盧	Palu	ID	0.832870	0.505039
-泰州	Taizhou	CN	0.833056	0.319498
+泰州	Taizhou	CN	0.833056	0.319498	1
 邢台	Xiangtai	CN	0.818056	0.294167
 欧申赛德	Oceanside	US	0.174070	0.315442
 萨姆松	Samsun	TR	0.600955	0.270667
@@ -933,7 +933,7 @@
 蒂鲁内尔维利	Tirunelveli	IN	0.715805	0.451498
 坎昆	Cancun	MX	0.258806	0.382389
 纽卡斯尔	Newcastle	AU	0.921708	0.682474
-扬州	Yangzhou	CN	0.831750	0.320000
+扬州	Yangzhou	CN	0.831750	0.320000	6
 新库兹涅茨克	Novokuznetsk	RU	0.741986	0.201389
 拉塔基亚	Al Ladhiqiyah	SY	0.599389	0.302556
 马塔莫罗斯	Matamoros	MX	0.229167	0.356222
@@ -7340,3 +7340,4 @@
 拉乌尔岛	Raoul Island Station	NZ	0.005760	0.662481
 何塞法尔孔	Fortin Falcon	PY	0.333750	0.628057
 卡瓦什	Kavache	RU	0.878380	0.107037
+千岛湖	Qiandaohu	CN	0.830528	0.335505	3

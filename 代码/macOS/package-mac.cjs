@@ -39,6 +39,7 @@ const images = {
   'room.png': ['房间', 'room-atlas.png'],
   'gaming-room.png': ['房间', 'gaming-room-game.png'],
   'map.png': ['房间', 'world.png'],
+  'east.png': ['房间', 'east.png'],
   'dog.png': ['人物', '小狗', 'dog-game.png'],
 };
 for (const [file, segments] of Object.entries(images)) {
