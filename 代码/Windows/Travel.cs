@@ -20,7 +20,7 @@ internal sealed partial class TravelJournal : Form
     private readonly Font heading = new Font("Microsoft YaHei UI", 16, FontStyle.Bold);
     private readonly Font small = new Font("Microsoft YaHei UI", 9, FontStyle.Bold);
     private readonly Label title = new Label { AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
-    private readonly FlowLayoutPanel tools = new FlowLayoutPanel { WrapContents = false, AutoSize = true };
+    private readonly FlowLayoutPanel tools = new FlowLayoutPanel { WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
     private readonly FlowLayoutPanel strip = new FlowLayoutPanel { WrapContents = false, AutoScroll = true };
     private sealed class Surface : Panel
     {
@@ -112,10 +112,11 @@ internal sealed partial class TravelJournal : Form
 
     private void Arrange()
     {
-        tools.Location = new Point(ClientSize.Width - tools.PreferredSize.Width - 14, 11);
-        title.Bounds = new Rectangle(19, 6, Math.Max(1, tools.Left - 26), 50);
+        int top = Math.Max(64, tools.PreferredSize.Height + 16);
+        tools.Location = new Point(ClientSize.Width - tools.PreferredSize.Width - 14, (top-tools.PreferredSize.Height)/2);
+        title.Bounds = new Rectangle(19, 0, Math.Max(1, tools.Left - 26), top);
         if (current == null) title.Text = title.Width<170 ? "旅行足迹" : "我们的旅行足迹";
-        surface.Bounds = new Rectangle(16, 64, ClientSize.Width - 32, ClientSize.Height - 136);
+        surface.Bounds = new Rectangle(16, top, ClientSize.Width - 32, ClientSize.Height - top - 72);
         strip.Bounds = new Rectangle(13, ClientSize.Height - 64, ClientSize.Width - 26, 61);
     }
 

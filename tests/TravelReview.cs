@@ -53,6 +53,7 @@ internal static class TravelReview
                 for(int i=0;i<names.Length;i++)
                 {
                     Paint(journal);
+                    Check(((Control)Get(journal,"tools")).Bottom<=((Control)Get(journal,"surface")).Top,"Toolbar covers map");
                     Check(((IDictionary)Get(journal,"tags")).Count==6,"Overlapping labels");
                     var pin=(PointF)Call(journal,"Pin",stops[i],Call(journal,"MapRect"));
                     var hit=Call(journal,"Hit",new Point((int)pin.X,(int)pin.Y-14));
