@@ -56,6 +56,22 @@ function switchResident() {
 
 const walkingBodies = new WeakMap();
 const residentScale = 1.25;
+function drawFootShadow(person) {
+  const x = Math.round(canvas.width * person.position.x);
+  const y = Math.round(canvas.height * person.position.y) - 1.5;
+  const radius = (person.sideFacing ? 29 : 32) * residentScale;
+  pixels.save();
+  pixels.fillStyle = 'rgba(83,40,26,.165)';
+  pixels.beginPath();
+  pixels.ellipse(x, y, radius, 8.5, 0, 0, Math.PI * 2);
+  pixels.fill();
+  pixels.fillStyle = 'rgba(83,40,26,.2)';
+  pixels.beginPath();
+  pixels.ellipse(x, y, radius * .77, 5.5, 0, 0, Math.PI * 2);
+  pixels.fill();
+  pixels.restore();
+}
+
 function drawResident(person, stride) {
   const { position, facing, sideFacing, backFacing, frames, worn, player, sidePlayer, backPlayer } = person;
   const sprite = frames || (backFacing ? backPlayer : sideFacing ? sidePlayer : player);
@@ -64,8 +80,8 @@ function drawResident(person, stride) {
   pixels.translate(Math.round(canvas.width * position.x), Math.round(canvas.height * position.y));
   pixels.scale(sideFacing && facing < 0 ? -residentScale : residentScale, residentScale);
   if (frames) {
-    // Smooth whole frames at 1.25x without sampling across individual walking strips.
-    pixels.imageSmoothingEnabled = true;
+    // The hiking frames already have soft edges, like the cream cap sprites.
+    pixels.imageSmoothingEnabled = !worn.file.startsWith('04-');
     pixels.imageSmoothingQuality = 'low';
     const col = stride < .16 ? 0 : Math.round(walkingTime * 8 / Math.PI) % 16 + (stride < .72 ? 17 : 1);
     const row = backFacing ? 2 : sideFacing ? 1 : 0;
@@ -260,6 +276,8 @@ function tick(now) {
     pixels.imageSmoothingEnabled = true;
     pixels.drawImage(background, 0, 0, canvas.width, canvas.height);
     pixels.imageSmoothingEnabled = false;
+    drawFootShadow(me);
+    drawFootShadow(yao);
     if (!inGamingRoom && dog.naturalWidth) {
       const center = Math.round(canvas.width * .425);
       const feet = Math.round(canvas.height * .91) - 3;

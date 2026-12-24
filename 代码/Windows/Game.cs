@@ -104,6 +104,8 @@ internal sealed partial class Game : Form
             pixels.InterpolationMode = InterpolationMode.NearestNeighbor;
             pixels.PixelOffsetMode = PixelOffsetMode.Half;
             pixels.DrawImageUnscaled(inGamingRoom ? gamingRoom : room, 0, 0);
+            DrawFootShadow(pixels, me);
+            DrawFootShadow(pixels, yao);
             if (inGamingRoom) DrawGamingBadges(pixels);
             else
             {
@@ -140,6 +142,20 @@ internal sealed partial class Game : Form
                     g.FillRectangle(background, x - 8, scene.Bottom - 42, hintSize.Width + 16, 29);
                 g.DrawString(hint, normal, brush, x, scene.Bottom - 39);
             }
+        }
+    }
+
+    // Keep both shadows underneath the sprites and fixed to the floor through each step.
+    private static void DrawFootShadow(Graphics g, Resident person)
+    {
+        float x = (float)Math.Round(GridWidth * person.Position.X);
+        float y = (float)Math.Round(GridHeight * person.Position.Y);
+        float radius = (person.View == 1 ? 29 : 32) * ResidentScale;
+        using (var soft = new SolidBrush(Color.FromArgb(42, 83, 40, 26)))
+        using (var contact = new SolidBrush(Color.FromArgb(51, 83, 40, 26)))
+        {
+            g.FillEllipse(soft, x - radius, y - 10, 2 * radius, 17);
+            g.FillEllipse(contact, x - radius * .77f, y - 7, radius * 1.54f, 11);
         }
     }
 
