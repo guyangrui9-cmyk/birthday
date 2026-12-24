@@ -11,12 +11,13 @@ internal sealed partial class Game : Form
 {
     private const int GridWidth = 1440;
     private const int GridHeight = 810;
+    private const float ResidentScale = 1.25f;
     private readonly Bitmap frame = new Bitmap(GridWidth, GridHeight);
     private readonly Bitmap room = Asset("room.png");
     private readonly Bitmap map = Asset("map.png");
     private readonly Bitmap dog = Asset("dog.png");
-    private readonly Resident me = new Resident("我", true, new PointF(.53f, .71f));
-    private readonly Resident yao = new Resident("刘瑶", false, new PointF(.43f, .71f));
+    private readonly Resident me = new Resident("我", true, new PointF(.53f, .735f));
+    private readonly Resident yao = new Resident("刘瑶", false, new PointF(.43f, .735f));
     private Resident active;
     private Resident Other { get { return active == me ? yao : me; } }
     private readonly HashSet<Keys> keys = new HashSet<Keys>();
@@ -146,7 +147,8 @@ internal sealed partial class Game : Form
     {
         var state = g.Save();
         g.TranslateTransform((float)Math.Round(GridWidth * person.Position.X), (float)Math.Round(GridHeight * person.Position.Y));
-        if (person.View == 1 && person.Left) g.ScaleTransform(-1, 1);
+        // Scale around the feet, including the mirrored walking poses.
+        g.ScaleTransform(person.View == 1 && person.Left ? -ResidentScale : ResidentScale, ResidentScale);
         person.Worn.Draw(g, person.View, phase, person == active ? stride : 0f);
         g.Restore(state);
     }
@@ -170,8 +172,8 @@ internal sealed partial class Game : Form
     private bool CanStep(float x, float y)
     {
         // Leave a little space at the feet while allowing the sprites to pass in depth.
-        float dx = (x - Other.Position.X) * GridWidth / 64f;
-        float dy = (y - Other.Position.Y) * GridHeight / 25f;
+        float dx = (x - Other.Position.X) * GridWidth / (80f * ResidentScale);
+        float dy = (y - Other.Position.Y) * GridHeight / (25f * ResidentScale);
         return dx * dx + dy * dy >= 1 && Walkable(x, y);
     }
 
@@ -240,9 +242,10 @@ internal sealed partial class Game : Form
         if (e.Button != MouseButtons.Left) return;
         RectangleF scene = Scene();
         var point = new PointF((e.X - scene.X) / scene.Width, (e.Y - scene.Y) / scene.Height);
-        float otherX = Math.Abs(point.X - Other.Position.X) * GridWidth;
-        float otherY = (Other.Position.Y - point.Y) * GridHeight;
-        if (otherX < 39 && otherY >= 0 && otherY < 177) { SwitchResident(); return; }
+        float otherX = Math.Abs(point.X - Other.Position.X) * GridWidth / ResidentScale;
+        float otherY = (Other.Position.Y - point.Y) * GridHeight / ResidentScale;
+        int height = Other.Worn.Frames != null ? FootLine : Other.Worn.Views[Other.View].Height;
+        if (otherX < 39 && otherY >= 0 && otherY < height) { SwitchResident(); return; }
         if((inGamingRoom ? GamingDoor : LivingDoor).Contains(point)) { ChangeRoom(); return; }
         if(inGamingRoom) return;
         for (int i = 0; i < hotspots.Length; i++)

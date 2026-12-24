@@ -18,7 +18,7 @@ function resident(name, storageKey, files, x, defaultId) {
   try { saved = JSON.parse(localStorage.getItem(storageKey) || '{}') ?? {}; } catch {}
   const outfits = files.map(file => ({ file, name: file.replace(/^\d+-|\.png$/g, '') }));
   const person = {
-    name, storageKey, outfits, position: { x, y: .71 }, facing: 1, sideFacing: false, backFacing: false,
+    name, storageKey, outfits, position: { x, y: .735 }, facing: 1, sideFacing: false, backFacing: false,
     hidden: new Set(Array.isArray(saved.hidden) ? saved.hidden : []),
     save() {
       try {
@@ -55,26 +55,23 @@ function switchResident() {
 }
 
 const walkingBodies = new WeakMap();
+const residentScale = 1.25;
 function drawResident(person, stride) {
   const { position, facing, sideFacing, backFacing, frames, worn, player, sidePlayer, backPlayer } = person;
+  const sprite = frames || (backFacing ? backPlayer : sideFacing ? sidePlayer : player);
+  if (!sprite.naturalWidth) return;
+  pixels.save();
+  pixels.translate(Math.round(canvas.width * position.x), Math.round(canvas.height * position.y));
+  pixels.scale(sideFacing && facing < 0 ? -residentScale : residentScale, residentScale);
   if (frames) {
-    if (!frames.naturalWidth) return;
     const col = stride < .16 ? 0 : Math.round(walkingTime * 8 / Math.PI) % 16 + (stride < .72 ? 17 : 1);
     const row = backFacing ? 2 : sideFacing ? 1 : 0;
-    pixels.save();
-    pixels.translate(Math.round(canvas.width * position.x), Math.round(canvas.height * position.y));
-    if (sideFacing && facing < 0) pixels.scale(-1, 1);
     pixels.drawImage(frames, col * 112, row * 200, 112, 200, -56, -196, 112, 200);
     pixels.restore();
     return;
   }
-  const sprite = backFacing ? backPlayer : sideFacing ? sidePlayer : player;
-  if (!sprite.naturalWidth) return;
   const p = window.walkProfiles[worn.file.slice(0, 2)];
   const w = sprite.width, h = sprite.height;
-  pixels.save();
-  pixels.translate(canvas.width * position.x, canvas.height * position.y);
-  if (sideFacing && facing < 0) pixels.scale(-1, 1);
   pixels.translate(-w / 2 + (sideFacing ? 0 : Math.sin(walkingTime) * stride * .6), -h - (sideFacing ? 0 : (1 - Math.cos(walkingTime * 2)) * stride * .2));
   if (stride < .001) {
     pixels.drawImage(sprite, 0, 0);
@@ -156,7 +153,7 @@ function isWalkable(x, y) {
 
 function canStep(x, y) {
   const parked = other().position;
-  return Math.hypot((x - parked.x) * canvas.width / 64, (y - parked.y) * canvas.height / 25) >= 1 && isWalkable(x, y);
+  return Math.hypot((x - parked.x) * canvas.width / 80, (y - parked.y) * canvas.height / 25) >= residentScale && isWalkable(x, y);
 }
 
 function nearestObject() {
@@ -226,9 +223,10 @@ let stride = 0;
 canvas.addEventListener('click', event => {
   const rect = canvas.getBoundingClientRect();
   const foot = other().position;
-  const dx = ((event.clientX - rect.left) / rect.width - foot.x) * canvas.width;
-  const dy = (foot.y - (event.clientY - rect.top) / rect.height) * canvas.height;
-  if (Math.abs(dx) < 39 && dy >= 0 && dy < 177) switchResident();
+  const dx = ((event.clientX - rect.left) / rect.width - foot.x) * canvas.width / residentScale;
+  const dy = (foot.y - (event.clientY - rect.top) / rect.height) * canvas.height / residentScale;
+  const height = other().frames ? 196 : other().player.naturalHeight;
+  if (Math.abs(dx) < 39 && dy >= 0 && dy < height) switchResident();
 });
 document.querySelector('#switch').addEventListener('click', switchResident);
 document.querySelector('#closet').addEventListener('click', () => interact('wardrobe'));
