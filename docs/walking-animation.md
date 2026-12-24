@@ -10,7 +10,9 @@ Validation: compile Windows, run its movement self-test, and compile tests/Motio
 
 ## Horizontal views
 
-All 21 outfits now have a separately drawn right-facing profile in 图像素材/人物/侧面装扮, sourced from 侧面原图.png. The asset preparation tool slices the 7-by-3 atlas and normalizes each profile to a 177px height. Leftward walking mirrors the side sprite; upward/downward input restores the front view. Idle retains the last view, and diagonal input with a horizontal component uses the side view. Outfit changes select the matching side sprite.
+All 21 outfits have a right-facing profile in 图像素材/人物/侧面装扮. The asset preparation tool slices the 7-by-3 atlas and normalizes each profile to a 177px height. Leftward walking mirrors the side sprite. Vertical input selects the front or back. Idle retains the last view, and diagonal input with a horizontal component uses the side view. Outfit changes select the matching side sprite.
+
+After slicing the side and back atlases, compile `代码/tools/PrepareFineWardrobe.cs` with System.Drawing and run it with `图像素材/人物` as its argument. It prepares the detailed front sprites from `ly` and uses `米白T恤与牛仔裤-三视图.png` for all three views of outfit 16. Each view uses a shoe anchor to keep the feet centered during turns. The game loads the prepared PNGs on both platforms.
 
 Side gait layers the farther leg behind the near leg and uses continuous small forward/back steps. Long garments keep their clothing-specific covered leg regions. Windows resources and macOS packaging include all side assets. The movement self-test checks left/right orientation, idle retention, vertical reset and asset availability; MotionReview accepts a third argument to check side rendering.
 

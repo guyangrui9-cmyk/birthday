@@ -64,6 +64,9 @@ function drawResident(person, stride) {
   pixels.translate(Math.round(canvas.width * position.x), Math.round(canvas.height * position.y));
   pixels.scale(sideFacing && facing < 0 ? -residentScale : residentScale, residentScale);
   if (frames) {
+    // Smooth whole frames at 1.25x without sampling across individual walking strips.
+    pixels.imageSmoothingEnabled = true;
+    pixels.imageSmoothingQuality = 'low';
     const col = stride < .16 ? 0 : Math.round(walkingTime * 8 / Math.PI) % 16 + (stride < .72 ? 17 : 1);
     const row = backFacing ? 2 : sideFacing ? 1 : 0;
     pixels.drawImage(frames, col * 112, row * 200, 112, 200, -56, -196, 112, 200);

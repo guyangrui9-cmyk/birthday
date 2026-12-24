@@ -52,6 +52,8 @@ internal sealed partial class Game
         {
             if (Frames != null)
             {
+                // Smooth the fractional magnification of whole frames only, never the leg strips.
+                g.InterpolationMode = InterpolationMode.Bilinear;
                 int step = (int)Math.Round(phase * 8 / Math.PI) % 16;
                 int col = stride < .16f ? 0 : step + (stride < .72f ? 17 : 1);
                 g.DrawImage(Frames, new Rectangle(-FrameWidth / 2, -FootLine, FrameWidth, FrameHeight),
